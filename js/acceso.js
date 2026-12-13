@@ -43,7 +43,7 @@
       ${busy ? `<div class="banner warn"><b>${esc(l.who || 'Otra persona')}</b> está trabajando en QORVEX como <b>Editor</b> desde las ${fTime(l.since)} (última actividad ${fTime(l.beat)}). Puedes entrar en <b>modo Consulta</b> para ver la información y la productividad.</div>` : ''}
       <div class="opt-list">
         <label class="opt ${busy || !can ? 'dis' : ''}"><input type="radio" name="md" value="editor" ${busy || !can ? 'disabled' : 'checked'}><span><b>Editor</b><br>
-          <small>Carga Planes, guarda en los archivos, corrige capturas y agrega duplicados${App.auth.isAdmin() ? '; también CONFIGURACIÓN y usuarios' : ''}. Solo una persona a la vez. Se cierra solo tras ${cfg.motor.idleMin} minutos sin movimiento.</small></span></label>
+          <small>Carga Planes, guarda en los archivos, corrige capturas y agrega duplicados${App.auth.canCfg() ? '; también CONFIGURACIÓN (según los permisos de tu rol)' : ''}. Solo una persona a la vez. Se cierra solo tras ${cfg.motor.idleMin} minutos sin movimiento.</small></span></label>
         <label class="opt"><input type="radio" name="md" value="consulta" ${busy || !can ? 'checked' : ''}><span><b>Consulta</b><br>
           <small>Ve DATA, dashboard, Validación, Secuencia y productividad. No guarda nada.</small></span></label>
       </div>`,
@@ -61,6 +61,16 @@
     startTimers();
     App.ui.render();
     toast(M.mode === 'editor' ? `Modo Editor · ${M.who}` : 'Modo Consulta: solo lectura', M.mode === 'editor' ? 'ok' : 'info');
+  }
+
+  /** V 13.07: entrada directa en modo Consulta (sin preguntar). Para editar: botón de modo (Editor) */
+  async function enterQuiet() {
+    stopTimers();
+    const me = App.auth.user();
+    M.who = me ? `${me.name}${me.master ? '' : ` (${me.emp})`}` : '';
+    M.mode = 'consulta';
+    startTimers();
+    if (App.auth.canEditor()) toast('Modo Consulta · para cargar Planes o guardar toca el botón «Consulta» del menú para entrar como Editor.', 'info', 6000);
   }
 
   /** Libera el lugar de Editor (al salir o por inactividad) */
@@ -113,5 +123,5 @@
   /** Para pruebas: tiempo de inactividad simulado */
   const _idle = (ms) => { M.last = Date.now() - ms; };
 
-  App.lock = { FILE, enter, leave, release, canEdit, need, who, mode, readLock, _idle, _tick: () => M.idleT };
+  App.lock = { FILE, enter, enterQuiet, leave, release, canEdit, need, who, mode, readLock, _idle, _tick: () => M.idleT };
 })(window.App);

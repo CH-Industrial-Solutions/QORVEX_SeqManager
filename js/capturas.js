@@ -43,17 +43,28 @@
     for (const [dev, list] of byDev) {
       list.sort((a, b) => a.ym.localeCompare(b.ym));
       const fold = new Map(); let lm = 0, size = 0, lines = 0;
+      const FC = App.cap._fc = App.cap._fc || new Map();
       for (const f of list) {
-        const raw = await App.txt.readText(f.handle);
-        lm = Math.max(lm, raw.lastModified); size += raw.size;
-        const P = App.txt.parse(raw.text);
-        P.rows.forEach((row) => {
-          const o = App.txt.objOf(P.head, row), id = String(o.id || '').trim();
-          if (!id) return;
+        let meta = null;
+        try { if (f.handle && f.handle.getFile) { const gf = await f.handle.getFile(); meta = { lm: gf.lastModified, sz: gf.size }; } } catch (e) {}
+        let ent = meta ? FC.get(f.name) : null;
+        if (!ent || ent.lm !== meta.lm || ent.sz !== meta.sz) {
+          const raw = await App.txt.readText(f.handle);
+          const P = App.txt.parse(raw.text);
+          const parsed = [];
+          P.rows.forEach((row) => {
+            const o = App.txt.objOf(P.head, row), id = String(o.id || '').trim();
+            if (id) parsed.push([id, o]);
+          });
+          ent = { lm: raw.lastModified, sz: raw.size, n: P.rows.length, parsed };
+          FC.set(f.name, ent);
+        }
+        lm = Math.max(lm, ent.lm); size += ent.sz;
+        ent.parsed.forEach(([id, o]) => {
           lines++;
-          if (normTxt(o.movimiento) === 'baja') fold.delete(id); else { fold.delete(id); fold.set(id, o); } // conserva el orden del último movimiento
+          if (normTxt(o.movimiento) === 'baja') fold.delete(id); else { fold.delete(id); fold.set(id, o); }
         });
-        files.push({ name: f.name, dev, ym: f.ym, lastModified: raw.lastModified, size: raw.size, n: P.rows.length });
+        files.push({ name: f.name, dev, ym: f.ym, lastModified: ent.lm, size: ent.sz, n: ent.n });
       }
       const objs = [...fold.values()];
       const aoa = [H, ...objs.map((o) => HN.map((h) => { const v = o[h] ?? ''; return h === 'id' || h === 'lote' ? num(v) : v; }))];

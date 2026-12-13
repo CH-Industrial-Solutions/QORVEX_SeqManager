@@ -98,7 +98,7 @@
    * { r, base:{aor,job,ls,cia}, out:{k:valor}, alert:{k:texto}, onHand, missAor }
    */
   function run({ planes, val, seq, pulls, dev }) {
-    const iv = indexCaptura(val), is = indexCaptura(seq), ip = indexPulls(pulls);
+    const iv = indexCaptura(val), is = indexCaptura(seq);
     // Devoluciones: la más reciente de cada job|componente
     const idv = new Map();
     (dev || []).forEach((d) => { const k = `${d.job}|${d.compN}`, e = idv.get(k); if (!e || (d.ts || 0) >= (e.ts || 0)) idv.set(k, d); });
@@ -125,9 +125,8 @@
       // Status y Start Date vienen del mismo Planes: se conservan tal cual
       out.status = g('status') ?? '';
       out.start = g('start') ?? '';
-      const p = job ? ip.get(job) : null;
-      out.pull = p ? p[0] : '';
-      if (p && p.length > 1) alert.pull = `Pull capturado en ${p.length} contenedores: ${p.join(', ')}`;
+      out.pull = g('pull') ?? ''; // V 14.4: se conserva lo que trae Planes (antes la lista de Pulls la dejaba vacía)
+
       // Devolución de línea: su caja nueva sustituye a la de secuencia (Arnés: a la de validación)
       const devm = {};
       Object.entries(DCOL).forEach(([cn, k]) => { const d = idv.get(`${job}|${cn}`); if (d) { out[k] = d.cont; devm[k] = d; delete alert[k]; } });
@@ -138,9 +137,28 @@
         const d = idv.get(`${job}|${cn}`); if (d && (d.ts || 0) > (e.ts || 0)) return;
         CALC.filter((c) => c.comp === cn && c.src !== 'count').forEach((c) => { entj[c.k] = e; });
       });
+      // Material foleado (urgente a operación): cubre ID como FOLEADO y Sec como Persona que recibe
+      const fol = {};
+      if (App.foleado && job) {
+        const ifol = App.foleado.index();
+        Object.entries(App.foleado.COMP_COLS).forEach(([cn, cols]) => {
+          const f = ifol.get(`${job}|${cn}`);
+          if (!f) return;
+          if (out[cols.id] === SHORT || out[cols.id] === PEND) {
+            out[cols.id] = 'FOLEADO';
+            fol[cols.id] = f;
+            delete alert[cols.id];
+          }
+          if (cols.sec && (out[cols.sec] === SHORT || out[cols.sec] === PEND)) {
+            out[cols.sec] = f.recibe || 'FOLEADO'; // V 14.4: recibe puede quedar para llenarse a mano
+            fol[cols.sec] = f;
+            delete alert[cols.sec];
+          }
+        });
+      }
       const onHand = ON_HAND.filter((k) => out[k] !== SHORT).length;
       out.estado = `${onHand}/6`;
-      return { r: row.r, base: { aor: g('aor'), job: g('job'), ls: g('ls'), cia: g('cia') }, jobKey: job, out, alert, onHand, noJob: !job, dev: devm, entj };
+      return { r: row.r, base: { aor: g('aor'), job: g('job'), ls: g('ls'), cia: g('cia') }, jobKey: job, out, alert, onHand, noJob: !job, dev: devm, entj, fol, cambios: row.pchange || '' };
     });
     return { rows, idx: { val: iv, seq: is }, stats: { badVal: iv.bad, badSeq: is.bad, ran: Date.now() } };
   }

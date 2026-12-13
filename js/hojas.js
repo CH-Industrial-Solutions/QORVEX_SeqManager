@@ -21,12 +21,36 @@
     // blankrows:true para conocer el número de fila real de Excel; las filas vacías se omiten después
     const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '', blankrows: true, range: L.t.hRow });
     const raw = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null, blankrows: true, range: L.t.hRow });
+    const tByR = new Map();
+    if (L.t && L.t.rows) L.t.rows.forEach((tr) => tByR.set(tr.r, tr));
     const body = [];
-    for (let i = 1; i < aoa.length; i++) { const v = aoa[i] || []; if (v.some((x) => String(x).trim() !== '')) body.push({ n: L.t.hRow + i + 1, v, raw: raw[i] || [] }); }
+    for (let i = 1; i < aoa.length; i++) {
+      const rIdx = L.t.hRow + i;
+      const tr = tByR.get(rIdx);
+      if (tr && tr._deleted) continue;
+      const v = aoa[i] || [];
+      if (v.some((x) => String(x).trim() !== '')) body.push({ n: rIdx + 1, v, raw: raw[i] || [], _L: L, _tRow: tr || null });
+    }
     return { head: (aoa[0] || []).map((h) => String(h ?? '').trim()), body, c0: XLSX.utils.decode_range(ws['!ref']).s.c };
   }
 
+  /** Columnas con pocos valores distintos se filtran con lista; las demás con texto */
+  const optsOf = (heads, rows) => heads.map((_, c) => { const s = new Set(); for (const r of rows) { s.add(r.v[c]); if (s.size > 60) return null; } return [...s].sort((a, b) => a.localeCompare(b, 'es', { numeric: true })); });
+  const meEmp = () => String((App.auth.user() && App.auth.user().emp) || '').toUpperCase();
+  /** ¿La fila la capturó el usuario de la sesión? (columna No. Empleado) */
+  const own = (D, r) => !!r && D.cEmp >= 0 && String(r.v[D.cEmp] || '').trim().toUpperCase() === meEmp();
+  /** V 14.4: sin el permiso «Ver la captura de todos» solo se ven las filas propias */
   function data(role) {
+    const A = dataAll(role); if (!A) return null;
+    if (App.auth.can('verTodo')) return A;
+    const key = `${A.stamp}|${meEmp()}`;
+    if (A._mine && A._mine.key === key) return A._mine.D;
+    const rows = A.rows.filter((r) => own(A, r)).map((r, idx) => ({ ...r, idx }));
+    const D = { ...A, rows, opts: optsOf(A.heads, rows), mine: true };
+    A._mine = { key, D };
+    return D;
+  }
+  function dataAll(role) {
     const S = App.S, L = S.L[role]; if (!L) return null;
     const list = App.srcs(role);
     const stamp = list.map((x) => `${x.name}|${x.sheet}|${x.lastModified}`).join('/') + `|${S.edits.length}`;
@@ -36,21 +60,20 @@
     const heads = Array.from({ length: n0 }, (_, i) => P.head[i] || `Columna ${XLSX.utils.encode_col(P.c0 + i)}`);
     const HN = heads.map(normTxt);
     const multi = list.length > 1;
-    const rows = P.body.map((r) => ({ n: r.n, v: Array.from({ length: n0 }, (_, c) => String(r.v[c] ?? '')), raw: Array.from({ length: n0 }, (_, c) => r.raw[c] ?? null), f: L.name }));
+    const rows = P.body.map((r, idx) => ({ idx, n: r.n, v: Array.from({ length: n0 }, (_, c) => String(r.v[c] ?? '')), raw: Array.from({ length: n0 }, (_, c) => r.raw[c] ?? null), f: L.name, _L: r._L, _tRow: r._tRow }));
     // Bases de las tabletas: columnas acomodadas por nombre de encabezado
     list.slice(1).forEach((X) => {
       const Q = readRows(X); if (!Q) return;
       const map = Q.head.map((h) => HN.indexOf(normTxt(h)));
-      Q.body.forEach((r) => { const v = Array(n0).fill(''), raw = Array(n0).fill(null); map.forEach((c, i) => { if (c >= 0) { v[c] = String(r.v[i] ?? ''); raw[c] = r.raw[i] ?? null; } }); rows.push({ n: r.n, v, raw, f: X.name }); });
+      Q.body.forEach((r) => { const v = Array(n0).fill(''), raw = Array(n0).fill(null); map.forEach((c, i) => { if (c >= 0) { v[c] = String(r.v[i] ?? ''); raw[c] = r.raw[i] ?? null; } }); rows.push({ idx: rows.length, n: r.n, v, raw, f: X.name, _L: r._L, _tRow: r._tRow }); });
     });
     if (multi) { heads.push('Archivo'); rows.forEach((r) => { r.v.push(r.f); r.raw.push(r.f); }); }
-    // columnas con pocos valores distintos se filtran con lista; las demás con texto
-    const opts = heads.map((_, c) => { const s = new Set(); for (const r of rows) { s.add(r.v[c]); if (s.size > 60) return null; } return [...s].sort((a, b) => a.localeCompare(b, 'es', { numeric: true })); });
+    const opts = optsOf(heads, rows);
     const H = heads.map(normTxt);
     const ci = (names) => H.findIndex((h) => names.includes(h));
     const cJob = ci(['job']), cCont = ci(['contenedor']), cComp = ci(['componente']);
-    const cFecha = ci(['fecha']);
-    CACHE[role] = { stamp, heads, rows, opts, cJob, cCont, cComp, cFecha, name: L.name, sheet: L.sheet, files: list.map((x) => x.name), nHead: n0 };
+    const cFecha = ci(['fecha']), cEmp = ci(['noempleado', 'numempleado', 'empleado', 'noemp']);
+    CACHE[role] = { stamp, heads, rows, opts, cJob, cCont, cComp, cFecha, cEmp, name: L.name, sheet: L.sheet, files: list.map((x) => x.name), nHead: n0 };
     return CACHE[role];
   }
 
@@ -86,7 +109,7 @@
     const uniq = (c) => (c < 0 ? null : new Set(D.rows.map((r) => r.v[c]).filter((x) => x.trim())).size);
     m.innerHTML = `
       <div class="ptitle"><h1>${title[0]} <small>${title[1]}</small></h1>
-        <span class="muted">${D.files.length > 1 ? `${D.files.map(esc).join(' + ')} · ${D.files.length} archivos juntos` : `${esc(D.name)} · hoja <b>${esc(D.sheet)}</b>`} · todas las columnas y filas, tal como están en el Excel</span>
+        <span class="muted">${D.files.length > 1 ? `${D.files.map(esc).join(' + ')} · ${D.files.length} archivos juntos` : `${esc(D.name)} · hoja <b>${esc(D.sheet)}</b>`} · ${D.mine ? '<b>solo tus capturas</b> (el permiso «Ver la captura de todos» lo otorga el 👑 Admin master)' : 'todas las columnas y filas, tal como están en el Excel'}</span>
         <span class="sp"></span>${role === 'val' ? '<button class="btn" id="hCompl" title="Agregar validación de otro archivo con las mismas columnas">⇪ Cargar validación complementaria</button><button class="btn" id="hDay">📅 Exportar por fecha</button>' : ''}<button class="btn" id="hDup" title="Agregar un job repetido autorizado (queda marcado como Duplicado)">＋ Agregar duplicado</button><button class="btn" id="hExp">Exportar lo filtrado</button></div>
       <div class="kpis">
         <div class="kpi"><span>Filas en la hoja</span><b>${fmtN(D.rows.length)}</b></div>
@@ -101,25 +124,55 @@
         <span class="sp"></span><button class="btn sm" id="hr">Quitar filtros</button>
       </div>
       <div class="tw hw" id="hw"></div><div class="pager" id="hp"></div>`;
+    // V 14.4: las filas propias se editan; las de otros (y eliminar) piden «Editar la captura de todos»
+    const canEdit = !!(App.auth && App.auth.canEditor && App.auth.canEditor());
+    const canAll = canEdit && App.auth.can('editTodo');
+    const edOk = (r) => canAll || own(D, r), canDel = canAll;
+    let HROWS = [], HROW_H = 32, hRange = [-1, -1], hRaf = 0;
+    const renderHWin = (force = false) => {
+      const hw = $('#hw'), tb = $('#hw tbody');
+      if (!hw || !tb) return;
+      const cols = D.heads.length + 1 + (canEdit ? 1 : 0);
+      if (!HROWS.length) {
+        hRange = [-1, -1];
+        tb.innerHTML = `<tr><td colspan="${cols}" class="muted" style="padding:24px;text-align:center">Ninguna fila coincide con los filtros.</td></tr>`;
+        return;
+      }
+      const st = hw.scrollTop, vh = hw.clientHeight || 600, buf = 16;
+      const s = Math.max(0, Math.floor(st / HROW_H) - buf);
+      const e = Math.min(HROWS.length, Math.ceil((st + vh) / HROW_H) + buf);
+      if (!force && s === hRange[0] && e === hRange[1]) return;
+      hRange = [s, e];
+      const q = F.q.trim().toUpperCase();
+      const topH = s * HROW_H, botH = (HROWS.length - e) * HROW_H;
+      const topTr = topH > 0 ? `<tr aria-hidden="true"><td colspan="${cols}" style="height:${topH}px;padding:0;border:0"></td></tr>` : '';
+      const botTr = botH > 0 ? `<tr aria-hidden="true"><td colspan="${cols}" style="height:${botH}px;padding:0;border:0"></td></tr>` : '';
+      tb.innerHTML = topTr + HROWS.slice(s, e).map((r) => `<tr><td class="rn">${r.n}</td>${r.v.map((x) => `<td class="${q && x.toUpperCase().includes(q) ? 'hit' : ''}">${esc(x)}</td>`).join('')}${canEdit ? `<td style="white-space:nowrap">${edOk(r) ? `<button class="btn sm" data-hed="${r.idx}" title="Editar fila">✎</button>` : ''}${canDel ? ` <button class="btn sm danger" data-hdl="${r.idx}" title="Eliminar fila">🗑</button>` : ''}</td>` : ''}</tr>`).join('') + botTr;
+      const fr = tb.querySelector('tr td.rn')?.parentElement;
+      if (fr) { const rh = Math.round(fr.getBoundingClientRect().height); if (rh > 18 && rh < 80 && rh !== HROW_H) HROW_H = rh; }
+    };
     const draw = () => {
       const rows = filtered(D, F);
-      const pages = Math.max(1, Math.ceil(rows.length / PAGE)); F.page = Math.min(F.page, pages - 1);
-      const view = rows.slice(F.page * PAGE, (F.page + 1) * PAGE);
-      const q = F.q.trim().toUpperCase();
+      HROWS = rows; hRange = [-1, -1];
       $('#hN').textContent = fmtN(rows.length);
-      const body = view.map((r) => `<tr><td class="rn">${r.n}</td>${r.v.map((x) => `<td class="${q && x.toUpperCase().includes(q) ? 'hit' : ''}">${esc(x)}</td>`).join('')}</tr>`).join('');
       if (!$('#hw .t')) {
-        $('#hw').innerHTML = `<table class="t raw"><thead><tr><th>Fila</th>${D.heads.map((h, c) => `<th data-s="${c}">${esc(h)}<span class="so">${F.sort && F.sort.c === c ? (F.sort.d > 0 ? '▲' : '▼') : ''}</span></th>`).join('')}</tr>
+        $('#hw').innerHTML = `<table class="t raw"><thead><tr><th>Fila</th>${D.heads.map((h, c) => `<th data-s="${c}">${esc(h)}<span class="so">${F.sort && F.sort.c === c ? (F.sort.d > 0 ? '▲' : '▼') : ''}</span></th>`).join('')}${canEdit ? '<th>Acciones</th>' : ''}</tr>
           <tr class="fl"><th></th>${D.heads.map((h, c) => D.opts[c]
             ? `<th><select class="input ${F.f[c] ? 'on' : ''}" data-f="${c}"><option value="">Todos</option>${D.opts[c].map((o) => `<option value="${esc(o)}" ${F.f[c] === o ? 'selected' : ''}>${o === '' ? '(vacío)' : esc(o)}</option>`).join('')}</select></th>`
-            : `<th><input class="input ${F.f[c] ? 'on' : ''}" data-f="${c}" placeholder="Contiene…" value="${esc(F.f[c] || '')}"></th>`).join('')}</tr></thead><tbody></tbody></table>`;
+            : `<th><input class="input ${F.f[c] ? 'on' : ''}" data-f="${c}" placeholder="Contiene…" value="${esc(F.f[c] || '')}"></th>`).join('')}${canEdit ? '<th></th>' : ''}</tr></thead><tbody></tbody></table>`;
         bindHead();
+        if (canEdit) {
+          $('#hw').onclick = (ev) => {
+            const eb = ev.target.closest('[data-hed]'); if (eb) { const r = D.rows[+eb.dataset.hed]; return edOk(r) ? editRow(m, role, D, r) : toast('Solo puedes editar tus capturas. «Editar la captura de todos» lo otorga el 👑 Admin master.', 'warn', 6000); }
+            const db = ev.target.closest('[data-hdl]'); if (db) return canDel ? delRow(m, role, D, D.rows[+db.dataset.hdl]) : toast('Sin permiso para eliminar filas', 'warn');
+          };
+        }
+        $('#hw').onscroll = () => { if (hRaf) return; hRaf = requestAnimationFrame(() => { hRaf = 0; renderHWin(false); }); };
       }
-      $('#hw tbody').innerHTML = body || `<tr><td colspan="${D.heads.length + 1}" class="muted" style="padding:24px;text-align:center">Ninguna fila coincide con los filtros.</td></tr>`;
-      const tot = `${fmtN(rows.length)} de ${fmtN(D.rows.length)} filas`;
-      $('#hp').innerHTML = pages > 1 ? `<button class="btn sm" id="hpv" ${F.page ? '' : 'disabled'}>‹</button><span>Hoja ${F.page + 1} de ${pages} · ${tot}</span><button class="btn sm" id="hnx" ${F.page < pages - 1 ? '' : 'disabled'}>›</button>` : `<span>${tot}</span>`;
-      if (pages > 1) { $('#hpv').onclick = () => { F.page--; draw(); $('#hw').scrollTop = 0; }; $('#hnx').onclick = () => { F.page++; draw(); $('#hw').scrollTop = 0; }; }
+      renderHWin(true);
+      $('#hp').innerHTML = `<span>${fmtN(rows.length)} de ${fmtN(D.rows.length)} filas · scroll continuo</span>`;
       fit();
+      renderHWin(true);
     };
     function bindHead() {
       $$('#hw [data-f]').forEach((el) => {
@@ -143,6 +196,70 @@
     if ($('#hCompl')) $('#hCompl').onclick = () => App.integrar.complement();
     if ($('#hDup')) $('#hDup').onclick = () => App.dup.open(role);
     draw();
+  }
+
+  async function editRow(m, role, D, r) {
+    if (!r || !r._L || !r._tRow) return toast('No se encontró la fila original para editar', 'warn');
+    const H = D.heads.map(normTxt);
+    const cTurn = H.indexOf('turno'), cPl = H.indexOf('placas');
+    const getV = (c) => (c >= 0 ? r.v[c] || '' : '');
+    const res = await App.modal({
+      title: `Editar registro · ${role === 'val' ? 'VALIDATE' : 'SEQUENCE'}`,
+      body: `<div class="pr-grid">
+        ${D.cJob >= 0 ? `<label>Job<input class="input" id="erJ" value="${esc(getV(D.cJob))}"></label>` : ''}
+        ${D.cCont >= 0 ? `<label>Contenedor<input class="input" id="erC" value="${esc(getV(D.cCont))}"></label>` : ''}
+        ${D.cComp >= 0 ? `<label>Componente<input class="input" id="erM" value="${esc(getV(D.cComp))}"></label>` : ''}
+        ${cTurn >= 0 ? `<label>Turno<input class="input" id="erT" value="${esc(getV(cTurn))}"></label>` : ''}
+        ${cPl >= 0 ? `<label>Placas<input class="input" id="erP" value="${esc(getV(cPl))}"></label>` : ''}
+      </div>
+      <p class="note" style="margin-top:12px">Archivo: <b>${esc(r.f)}</b> · Fila ${r.n}. El cambio se registra en <b>${App.corr.NAME}</b> sin alterar el archivo de la tableta.</p>`,
+      buttons: [{ t: 'Cancelar', v: null }, { t: 'Guardar cambios', cls: 'primary', fn: (el) => ({
+        job: D.cJob >= 0 ? ($('#erJ', el)?.value || '').trim().toUpperCase() : null,
+        cont: D.cCont >= 0 ? ($('#erC', el)?.value || '').trim().toUpperCase() : null,
+        comp: D.cComp >= 0 ? ($('#erM', el)?.value || '').trim() : null,
+        turno: cTurn >= 0 ? ($('#erT', el)?.value || '').trim() : null,
+        plates: cPl >= 0 ? ($('#erP', el)?.value || '').trim().toUpperCase() : null,
+      }) }]
+    });
+    if (!res) return;
+    const info = { job: res.job != null ? res.job : getV(D.cJob), comp: res.comp != null ? res.comp : getV(D.cComp) };
+    let chg = 0;
+    const apply = (val, old, k, lbl) => {
+      if (val == null || val === old) return;
+      App.corr.addField(role, r._L, r._tRow, k, lbl, val, info);
+      App.S.edits.push({ ts: Date.now(), role, job: info.job, col: lbl, before: old, after: val, file: App.corr.NAME, corr: true });
+      chg++;
+    };
+    apply(res.job, getV(D.cJob), 'job', 'Job');
+    apply(res.cont, getV(D.cCont), 'cont', 'Contenedor');
+    apply(res.comp, getV(D.cComp), 'comp', 'Componente');
+    apply(res.turno, getV(cTurn), 'turno', 'Turno');
+    apply(res.plates, getV(cPl), 'plates', 'Placas');
+    if (!chg) return toast('Sin cambios', 'info');
+    delete CACHE[role];
+    if (App.S.dir) { const sv = await App.corr.save(); if (sv && sv.ok) toast('Cambios guardados en Correcciones_Motor.txt', 'ok'); }
+    else toast('Cambios aplicados (pendiente de guardar carpeta)', 'ok');
+    if (App.S.L.planes && App.S.result) App.execute();
+    render(m, role);
+  }
+
+  async function delRow(m, role, D, r) {
+    if (!r || !r._L || !r._tRow) return toast('No se encontró la fila original para eliminar', 'warn');
+    const job = D.cJob >= 0 ? r.v[D.cJob] : '', cont = D.cCont >= 0 ? r.v[D.cCont] : '', comp = D.cComp >= 0 ? r.v[D.cComp] : '';
+    const ok = await App.modal({
+      title: `Eliminar fila · ${role === 'val' ? 'VALIDATE' : 'SEQUENCE'}`, cls: 'danger',
+      body: `<p>¿Eliminar esta fila de <b>${esc(r.f)}</b> (fila ${r.n})?</p>
+        <div class="note">Job: <b>${esc(job || '—')}</b> · Contenedor: <b>${esc(cont || '—')}</b> · Componente: <b>${esc(comp || '—')}</b></div>`,
+      buttons: [{ t: 'Cancelar', v: false }, { t: 'Eliminar fila', cls: 'danger', v: true }]
+    });
+    if (!ok) return;
+    App.corr.removeRow(role, r._L, r._tRow, { job, comp });
+    App.S.edits.push({ ts: Date.now(), role, job, col: 'ELIMINADO', before: cont || job, after: 'ELIMINADO', file: App.corr.NAME, corr: true });
+    delete CACHE[role];
+    if (App.S.dir) { const sv = await App.corr.save(); if (sv && sv.ok) toast('Fila eliminada y registrada en Correcciones_Motor.txt', 'ok'); }
+    else toast('Fila eliminada en memoria', 'ok');
+    if (App.S.L.planes && App.S.result) App.execute();
+    render(m, role);
   }
 
   function fit() {

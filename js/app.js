@@ -9,7 +9,6 @@
     { k: 'planes', t: 'Planes generales', spec: 'planes', guess: /plan/i, write: true, manual: true },
     { k: 'val', t: 'Validación', spec: 'captura', guess: /valid/i, multi: true, txt: true },
     { k: 'seq', t: 'Secuencia', spec: 'captura', guess: /secu/i, multi: true, txt: true },
-    { k: 'pulls', t: 'Pulls', spec: 'pulls', guess: /pull/i, write: true, optional: true },
   ];
 
   /* Estado en memoria durante la sesión (las referencias a archivos se conservan aquí) */
@@ -26,13 +25,16 @@
   /** Validación o Secuencia: archivo principal + bases de las tabletas */
   const srcs = (role) => [S.L[role], ...((S.X && S.X[role]) || [])].filter(Boolean);
   const srcT = (role) => srcs(role).map((L) => L.t);
-  const runCruce = () => App.motor.run({ planes: S.L.planes.t, val: srcT('val'), seq: srcT('seq'), pulls: S.pulls, dev: (App.dev && App.dev.recs) || [] });
+  const runCruce = () => App.mov.apply(App.motor.run({ planes: S.L.planes.t, val: srcT('val'), seq: srcT('seq'), pulls: S.pulls, dev: (App.dev && App.dev.recs) || [] })); // V 14.1: + cambios de contenedor
   App.S = S; App.ROLES = ROLES;
 
   /* ---------- Carpeta ---------- */
   async function init() {
     if (!App.fs.supported()) return App.ui.render();
+    // V 13.07: 1) recuperar la carpeta guardada · 2) ¿sigue disponible? · 3) ¿permiso de lectura y escritura?
+    QXcarpeta.persist(); // pide al navegador no borrar la referencia a la carpeta
     S.savedDir = (await App.store.get('dir')) || null;
+    S.probe = await QXcarpeta.probe(S.savedDir); // 'ok' se conecta sola · 'prompt' Reconectar · 'gone'/'none' elegir carpeta
     App.ui.render();
   }
   async function connect(useSaved, stay) {
@@ -42,7 +44,10 @@
         if (!(await App.fs.ensurePermission(S.savedDir))) return toast('No se autorizó el acceso a la carpeta', 'warn');
         dir = S.savedDir;
       } else dir = await App.fs.pickFolder();
-      S.dir = dir; S.savedDir = dir; await App.store.set('dir', dir);
+      if (!(await QXcarpeta.alive(dir))) { S.probe = 'gone'; toast(`La carpeta «${dir.name}» ya no está disponible. Selecciona la carpeta Data Base.`, 'warn', 7000); return; }
+      QXportal.show('Conectando carpeta…');
+      S.dir = dir; S.savedDir = dir; S.probe = 'ok'; await App.store.set('dir', dir);
+      await QXcarpeta.migrate(dir); // V 13.07: Config y Seguridad → Data Base\Ajustes (la copia anterior se queda)
       Object.assign(S, { L: {}, X: { val: [], seq: [] }, xFile: { val: [], seq: [] }, xOff: { val: [], seq: [] }, pulls: [], pullsDirty: false, result: null, planesDirty: false, dirty: {}, edits: [] });
       App.corr.reset();
       await refreshList();
@@ -63,19 +68,30 @@
         }
       });
       await App.cfg.load();
+      QXportal.hide(true);
       await App.auth.ensure();
       if (App.cfg.seal === 'mal') toast(App.auth.TAMPER, 'warn', 12000);
-      await App.lock.enter();
+      // V 13.07: solo se pregunta (Editor/Consulta y cómo cargar Planes) si es carpeta nueva o usuario nuevo; si no, entra directo en Consulta
+      const me = App.auth.user();
+      S.firstRun = !App.cfg.loaded || !(await QXcarpeta.userSeen(dir, me && me.emp));
+      if (S.firstRun) await App.lock.enter(); else await App.lock.enterQuiet();
+      QXcarpeta.userMark(dir, me, { equipo: 'MOTOR' });
       // carpeta nueva: se crea Config_QORVEX.json de cero (turnos por defecto, sin supervisores ni usuarios)
       if (!App.cfg.loaded && App.lock.canEdit()) { try { await App.cfg.save(App.cfg.get()); toast('Carpeta nueva: se creó Config_QORVEX.json. Da de alta supervisores, usuarios y metas en CONFIG.', 'ok', 7000); } catch (e) { toast(`No se pudo crear Config_QORVEX.json: ${e.message}`, 'warn', 6000); } }
       if (!stay) App.ui.go('files');
       return true;
     } catch (e) {
+      QXportal.hide(true);
       if (e.name === 'AbortError') return; // el usuario cerró el selector
+      if (e.name === 'NotFoundError') S.probe = 'gone';
       toast(App.fs.explain(e), 'err');
     }
   }
-  async function refreshList() { S.files = await App.fs.listExcel(S.dir); }
+  async function refreshList() {
+    S.files = await App.fs.listExcel(S.dir);
+    // V 13.08: Planes_Generales.txt tiene prioridad sobre cualquier Planes en Excel
+    try { const h = await S.dir.getFileHandle(App.ptxt.NAME); S.files.push({ name: App.ptxt.NAME, handle: h, ptxt: true }); S.roleFile.planes = App.ptxt.NAME; } catch (e) { /* aún no existe */ }
+  }
 
   /* ---------- Carga ---------- */
   async function loadRole(role, forceSheet = false) {
@@ -90,6 +106,7 @@
     if (!name) { delete S.L[role]; return; }
     const f = S.files.find((x) => x.name === name);
     if (!f) throw new Error(`No se encontró ${name} en la carpeta`);
+    if (role === 'planes' && f.ptxt) return loadPlanesTxt(f);
     const raw = await App.fs.readFile(f.handle);
     let wb;
     try { wb = App.xl.readWorkbook(raw.bytes, name); } catch (e) { throw new Error(`${name}: no se pudo leer como Excel (${e.message})`); }
@@ -108,7 +125,79 @@
       S.pulls = t.rows.map((row) => ({ id: S.nextPullId++, job: App.xl.val(t, row, 'job'), cont: App.xl.val(t, row, 'cont'), com: App.xl.val(t, row, 'com') ?? '' }));
       S.pullsDirty = false;
     }
-    if (role === 'planes') { S.result = null; S.planesDirty = false; }
+    if (role === 'planes') { S.result = null; S.planesDirty = false; await migratePlanes(); }
+  }
+
+  /* ---------- V 13.08: Planes en TXT con ID y huella por fila ---------- */
+  async function loadPlanesTxt(f) {
+    const file = await f.handle.getFile(), text = await file.text();
+    const P = App.ptxt.parse(text);
+    const wb = App.ptxt.toWb(P.rows);
+    const t = App.xl.table(wb.Sheets.Planes, App.motor.SPEC.planes, App.motor.ANCHOR.planes, App.motor.PLANES_POS);
+    if (t.rows.length !== P.rows.length) throw new Error(`${f.name}: se leyeron ${t.rows.length} filas de ${P.rows.length}.`);
+    S.L.planes = { name: f.name, handle: f.handle, wb, sheet: 'Planes', t, lastModified: file.lastModified, size: file.size, ptxt: true, ids: P.ids, changes: P.changes || [], base: new Map(P.ids.map((id, i) => [id, P.hs[i]])) };
+    t.rows.forEach((row, i) => { row._L = S.L.planes; row.pid = P.ids[i]; row.pchange = (P.changes && P.changes[i]) || ''; });
+    S.dirty.planes = false; S.result = null; S.planesDirty = false;
+    if (P.bad) toast(`${f.name}: ${App.fmtN(P.bad)} fila(s) se editaron fuera de QORVEX (la huella no coincide). Se usan como están.`, 'warn', 9000);
+  }
+  /** La primera vez: el Planes en Excel se convierte a Planes_Generales.txt (el Excel queda como respaldo) */
+  async function migratePlanes() {
+    const P = S.L.planes;
+    if (!P || P.ptxt || !App.lock.canEdit() || S.files.some((f) => f.ptxt)) return;
+    try {
+      const rows = P.t.rows.map((row) => App.ptxt.rowOf(P.t, row)).filter((r) => r[1]);
+      const ids = rows.map((_, i) => App.ptxt.fmtId(i + 1));
+      const text = App.ptxt.build(rows, ids), back = App.ptxt.parse(text);
+      if (back.rows.length !== rows.length) throw new Error('Verificación: no coinciden las filas.');
+      if (!(await App.fs.ensurePermission(S.dir))) return;
+      await App.fs.createFile(S.dir, App.ptxt.NAME, App.ptxt.bytesOf(text));
+      const old = P.name;
+      await refreshList(); await saveRoles(); await loadRole('planes');
+      toast(`Planes convertido a ${App.ptxt.NAME} (${App.fmtN(rows.length)} jobs con ID). ${old} se queda como respaldo y ya no se usa.`, 'ok', 9000);
+    } catch (e) { console.warn(e); toast(`No se pudo convertir el Planes a TXT: ${e.message}. Se sigue usando el Excel.`, 'warn', 8000); }
+  }
+  /** Antes de guardar: compara fila por fila (ID + huella) contra lo que hay hoy en la carpeta. No usa la fecha del archivo */
+  async function planesCheck(P) {
+    const file = await P.handle.getFile();
+    if (file.lastModified === P.lastModified) return { ok: true };
+    const D = App.ptxt.parse(await file.text());
+    const disk = new Map(D.ids.map((id, i) => [id, { h: D.hs[i], row: D.rows[i], ch: (D.changes && D.changes[i]) || '' }]));
+    const sameIds = disk.size === P.base.size && [...P.base.keys()].every((id) => disk.has(id));
+    if (!sameIds) return { ok: false, msg: 'Otra PC cargó un Planes nuevo (cambiaron los jobs). Presiona Sincronizar / vuelve a cargar los archivos y repite el guardado.' };
+    const take = [], clash = [];
+    P.t.rows.forEach((row) => {
+      const d = disk.get(row.pid), b = P.base.get(row.pid); if (!d || d.h === b) return;   // nadie más la cambió
+      const mine = App.ptxt.huella(App.ptxt.rowOf(P.t, row));
+      if (mine === b || mine === d.h) take.push({ row, d }); else clash.push({ row, d });
+    });
+    if (clash.length) {
+      const pick = await App.modal({ title: 'Cambios en las mismas filas', body: `<p>Otra PC cambió <b>${App.fmtN(clash.length)}</b> fila(s) del Planes que tú también cambiaste (por ejemplo, job <b>${App.esc(clash[0].d.row[1])}</b>).</p><p>¿Qué datos del plan se quedan en esas filas?</p>`,
+        buttons: [{ t: 'Cancelar', v: null }, { t: 'Los de la carpeta', v: 'disk' }, { t: 'Los míos', cls: 'primary', v: 'mine' }] });
+      if (!pick) return { ok: false, msg: 'Guardado cancelado.' };
+      if (pick === 'disk') take.push(...clash);
+    }
+    // Se toman los datos del plan de la carpeta (AOR, JOB, LS, Cia, Status, Start Date) y se recalcula el cruce
+    const ws = P.wb.Sheets[P.sheet];
+    take.forEach(({ row, d }) => { row.pchange = d.ch; App.ptxt.PLAN_COLS.forEach((c) => { const v = App.ptxt.cellOf(d.row[c], c); row.v[c - P.t.c0] = v; App.xl.setCell(ws, row.r, c, v, null, null, c === 17 && typeof v === 'number' ? 'dd/mm/yyyy' : null); }); });
+    if (take.length && S.result) S.result = runCruce();
+    return { ok: true, took: take.length };
+  }
+  /** Construye el TXT del Planes con el cruce aplicado y lo verifica */
+  function buildPlanesTxt() {
+    const P = S.L.planes;
+    const errs = App.motor.validate(P.t, S.result);
+    if (errs.length) throw new Error(errs.join(' '));
+    const wb = { ...P.wb, Sheets: { ...P.wb.Sheets, [P.sheet]: { ...P.wb.Sheets[P.sheet] } } };
+    App.motor.applyToSheet(wb.Sheets[P.sheet], P.t, S.result);
+    const t2 = App.xl.table(wb.Sheets[P.sheet], App.motor.SPEC.planes, App.motor.ANCHOR.planes, App.motor.PLANES_POS);
+    if (t2.rows.length !== P.t.rows.length) throw new Error('Verificación: cambió el número de filas.');
+    const rows = t2.rows.map((row) => App.ptxt.rowOf(t2, row));
+    const text = App.ptxt.build(rows, P.t.rows.map((row) => row.pid), P.t.rows.map((row) => row.pchange || ''));
+    const back = App.ptxt.parse(text);
+    if (back.rows.length !== rows.length) throw new Error(`Verificación: el TXT generado tiene ${back.rows.length} filas y se esperaban ${rows.length}.`);
+    const bad = rows.findIndex((r, i) => r[1] !== back.rows[i][1] || r[0] !== back.rows[i][0]);
+    if (bad >= 0) throw new Error(`Verificación: AOR/JOB no coincide en la fila ${bad + 2}.`);
+    return App.ptxt.bytesOf(text);
   }
 
   /** Bases de las tabletas: los demás archivos de Validación/Secuencia de la carpeta (solo lectura) */
@@ -148,25 +237,36 @@
     if (S.result && ready()) execute(true);
   }
 
-  async function loadAll() {
+  async function loadAll(opt = {}) {
     const miss = ROLES.filter((r) => !r.optional && !r.manual && !r.txt && !S.roleFile[r.k]);
     if (miss.length) return toast(`Asigna el archivo de: ${miss.map((r) => r.t).join(', ')}`, 'warn');
     const names = ROLES.map((r) => S.roleFile[r.k]).filter(Boolean);
     if (new Set(names).size !== names.length) return toast('Un mismo archivo está asignado a dos funciones', 'warn');
     await saveRoles();
     const errs = [];
-    await App.busy('Leyendo archivos…', async () => {
+    const auto = opt.auto && !S.firstRun; // V 13.07: entrada directa (sin preguntas)
+    await QXportal.run('Cargando información…', async (step) => {
+      await new Promise((r) => setTimeout(r, 30)); // deja pintar la pantalla
       await refreshList(); await App.cfg.load();
-      for (const r of ROLES) { if (r.manual) continue; try { await loadRole(r.k); } catch (e) { errs.push(e.message); delete S.L[r.k]; } }
+      // entrada directa: se reconecta el Planes de la carpeta sin preguntar
+      if (auto && !S.L.planes) {
+        if (S.roleFile.planes && !planesInFolder()) S.roleFile.planes = '';
+        if (!S.roleFile.planes) { const g = S.files.find((f) => /plan/i.test(f.name) && !/^qorvex/i.test(f.name)); if (g) S.roleFile.planes = g.name; }
+        if (planesInFolder()) { step('Cargando planes…'); try { await loadRole('planes'); } catch (e) { errs.push(e.message); delete S.L.planes; } }
+      }
+      for (const r of ROLES) { if (r.manual) continue; step(r.txt ? 'Leyendo capturas…' : `Cargando ${r.t}…`); try { await loadRole(r.k); } catch (e) { errs.push(e.message); delete S.L[r.k]; } }
+      step('Leyendo devoluciones y entregas…');
       try { await App.dev.load(); } catch (e) { errs.push(`Devoluciones: ${e.message}`); }
-      try { await App.ent.load(true); } catch (e) { /* Entregas es opcional */ }
+      try { await Promise.all([App.ent.load(true), App.foleado ? App.foleado.load() : Promise.resolve()]); if (App.foleado) await App.foleado.load(); } catch (e) { /* Entregas es opcional */ }
+      try { await App.mov.load(S.dir); } catch (e) { errs.push(`Cambios de contenedor: ${e.message}`); }
+      if (S.L.planes && ready()) { step('Cruzando información…'); await new Promise((r) => setTimeout(r, 30)); execute(true); }
     });
     if (errs.length) await App.modal({ title: 'Algunos archivos no se cargaron', body: `<ul class="errs">${errs.map((e) => `<li>${App.esc(e)}</li>`).join('')}</ul>` });
     else toast('Archivos cargados', 'ok');
     App.ui.render();
     if (App.secv) App.secv.run(true).then(() => { if (App.ui && (App.ui.tab ? App.ui.tab() === 'files' : false)) App.ui.render(); });
     if (!S.L.planes) await planesDialog();
-    else if (ready()) { execute(true); App.ui.render(); }
+    else if (ready()) { if (!S.result) execute(true); App.ui.render(); }
   }
 
   /* ---------- Planes: Reconectar o Seleccionar ---------- */
@@ -235,38 +335,39 @@
       const g = (row, k) => App.xl.val(t, row, k);
       const rows = t.rows.filter((row) => normKey(g(row, 'job')));
       if (!rows.length) throw new Error(`No se encontraron jobs en la columna B de la hoja ${sheet}.`);
-      const target = S.roleFile.planes && planesInFolder() ? S.roleFile.planes : 'Planes Generales.xlsx';
-      const exists = S.files.some((f) => f.name === target);
+      // V 13.08: el plan nuevo se une al Planes actual por Job (el job conserva su ID y lo que llenó el cruce; se actualizan sus datos del plan)
+      const target = App.ptxt.NAME;
+      const newRows = rows.map((row) => { const a = Array(PLANES_HEAD.length).fill(''); a[0] = g(row, 'aor') ?? ''; a[1] = g(row, 'job'); a[2] = g(row, 'ls') ?? ''; a[3] = g(row, 'cia') ?? ''; a[16] = g(row, 'estatus') ?? ''; a[17] = dateCell(g(row, 'fecha')); return a.map((v, c) => App.ptxt.str(v, c)); });
+      let cur = { rows: [], ids: [] };
+      const ft = S.files.find((f) => f.ptxt);
+      if (ft) cur = App.ptxt.parse(await (await ft.handle.getFile()).text());
+      else if (S.L.planes) { const P = S.L.planes; cur.rows = P.t.rows.map((row) => App.ptxt.rowOf(P.t, row)).filter((r) => r[1]); cur.ids = cur.rows.map((_, i) => App.ptxt.fmtId(i + 1)); }
+      const M = App.ptxt.merge(cur.rows, cur.ids, newRows);
       const prev = rows.slice(0, 3).map((row) => `<tr>${['aor', 'job', 'ls', 'cia'].map((k) => `<td>${App.esc(App.show(g(row, k)))}</td>`).join('')}<td>${App.esc(typeof dateCell(g(row, 'fecha')) === 'number' ? App.fSerial(dateCell(g(row, 'fecha'))) : App.show(g(row, 'fecha')))}</td><td>${App.esc(App.show(g(row, 'estatus')))}</td></tr>`).join('');
       const ok = await App.confirmBox('Seleccionar Planes nuevo', `
         <p>Se leyeron <b>${App.fmtN(rows.length)} jobs</b> de <b>${App.esc(name)}</b> · hoja ${App.esc(sheet)}.</p>
         <div class="tw" style="max-height:none"><table class="t"><thead><tr><th>AOR (A)</th><th>JOB (B)</th><th>LS (C)</th><th>Cia (D)</th><th>Start Date (E)</th><th>Status (F)</th></tr></thead><tbody>${prev}</tbody></table></div>
-        <p class="note" style="margin-top:12px">Se guardará como <b>${App.esc(target)}</b> en la carpeta <b>${App.esc(S.dir.name)}</b> con la estructura completa (componentes, Status y Start Date al final).${exists ? ` <b>Reemplaza el Planes actual</b>; antes se guarda un respaldo en ${App.fs.BACKUP_DIR}.` : ''} Después se ejecuta el cruce.</p>`, 'Crear Planes de trabajo', exists ? 'danger' : 'primary');
+        ${cur.rows.length ? `<div class="kpis" style="margin-top:12px;display:grid;grid-template-columns:repeat(4,1fr);gap:8px">
+          <div class="kpi"><div class="l">Jobs nuevos</div><div class="v">${App.fmtN(M.nuevos)}</div></div>
+          <div class="kpi"><div class="l">Se actualizan</div><div class="v">${App.fmtN(M.cambian)}</div><div class="s">cambió fecha, status, LS…</div></div>
+          <div class="kpi"><div class="l">Sin cambios</div><div class="v">${App.fmtN(M.iguales)}</div></div>
+          <div class="kpi"><div class="l">Salen del plan</div><div class="v">${App.fmtN(M.gone.length)}</div><div class="s">→ ${App.ptxt.HIST}</div></div></div>` : ''}
+        <p class="note" style="margin-top:12px">Se guarda como <b>${target}</b> en la carpeta <b>${App.esc(S.dir.name)}</b>. Cada job conserva su ID y lo que ya llenó el cruce; se actualizan sus datos del plan. ${M.gone.length ? `Los jobs que ya no vienen pasan a <b>${App.ptxt.HIST}</b>.` : ''} El Excel importado se guarda como respaldo en ${App.fs.BACKUP_DIR}. Después se ejecuta el cruce.</p>`, 'Cargar Planes nuevo', M.gone.length ? 'danger' : 'primary');
       if (!ok) return false;
-      // Libro nuevo con la estructura de QORVEX
-      const out = rows.map((row) => { const a = Array(PLANES_HEAD.length).fill(''); a[0] = g(row, 'aor') ?? ''; a[1] = g(row, 'job'); a[2] = g(row, 'ls') ?? ''; a[3] = g(row, 'cia') ?? ''; a[16] = g(row, 'estatus') ?? ''; a[17] = dateCell(g(row, 'fecha')); return a; });
-      const nws = XLSX.utils.aoa_to_sheet([PLANES_HEAD, ...out]);
-      out.forEach((a, i) => { const c = nws[XLSX.utils.encode_cell({ r: i + 1, c: 17 })]; if (c && c.t === 'n') c.z = 'dd/mm/yyyy'; });
-      PLANES_HEAD.forEach((_, c) => { const cell = nws[XLSX.utils.encode_cell({ r: 0, c })]; if (cell) cell.s = { font: { bold: true, color: { rgb: 'FFFFFF' } }, fill: { patternType: 'solid', fgColor: { rgb: '0A1A3A' } } }; });
-      nws['!cols'] = PLANES_HEAD.map((h) => ({ wch: Math.max(9, h.length + 3) }));
-      const nwb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(nwb, nws, 'Planes');
-      const bytes = App.xl.serialize(nwb, target);
-      const back = App.xl.table(App.xl.readWorkbook(bytes, target).Sheets.Planes, App.motor.SPEC.planes, App.motor.ANCHOR.planes, App.motor.PLANES_POS);
-      if (back.rows.length !== rows.length) throw new Error(`Verificación: se esperaban ${rows.length} filas y se generaron ${back.rows.length}. No se guardó nada.`);
+      const text = App.ptxt.build(M.rows, M.ids, M.changes), back = App.ptxt.parse(text);
+      if (back.rows.length !== M.rows.length) throw new Error(`Verificación: se esperaban ${M.rows.length} filas y se generaron ${back.rows.length}. No se guardó nada.`);
       await App.busy('Guardando Planes de trabajo…', async () => {
         if (!(await App.fs.ensurePermission(S.dir))) throw new Error('No se autorizó la escritura en la carpeta.');
-        if (exists) {
-          const f = S.files.find((x) => x.name === target), cur = await App.fs.readFile(f.handle);
-          await App.fs.backup(S.dir, target, cur.bytes);
-          await App.fs.writeFile(f.handle, bytes);
-        } else await App.fs.createFile(S.dir, target, bytes);
+        await App.fs.backup(S.dir, name, raw.bytes);                                  // el Excel importado
+        if (ft) { const c = await ft.handle.getFile(); await App.fs.backup(S.dir, target, new Uint8Array(await c.arrayBuffer())); await App.fs.writeFile(ft.handle, App.ptxt.bytesOf(text)); }
+        else await App.fs.createFile(S.dir, target, App.ptxt.bytesOf(text));
+        await App.ptxt.toHistory(S.dir, M.gone);
         await refreshList(); S.roleFile.planes = target;
         await saveRoles();
-        await App.store.set(`sheet:${target}`, 'Planes');
         await loadRole('planes');
       });
       if (ready()) execute(true);
-      toast(`Planes de trabajo creado: ${App.fmtN(rows.length)} jobs. Revisa DATA y presiona “Guardar en Excel” para escribir el cruce.`, 'ok', 7000);
+      toast(`Planes cargado: ${App.fmtN(M.rows.length)} jobs${cur.rows.length ? ` · ${App.fmtN(M.nuevos)} nuevos · ${App.fmtN(M.cambian)} actualizados · ${App.fmtN(M.gone.length)} al histórico` : ''}. Presiona Guardar para escribir el cruce.`, 'ok', 9000);
       App.ui.go('planes');
       return true;
     } catch (e) { toast(e.message, 'err', 7000); App.ui.render(); return false; }
@@ -276,9 +377,9 @@
     if ((!S.dir || !App.auth.user()) && !(await connect(useSaved, true))) return App.ui.render();
     const miss = ROLES.filter((r) => !r.optional && !r.manual && !r.txt && !S.roleFile[r.k]);
     if (miss.length) { toast(`No se reconoció el archivo de: ${miss.map((r) => r.t).join(', ')}. Asígnalo en Archivos.`, 'warn', 6000); return App.ui.go('files'); }
-    if (!S.L.val || !S.L.seq) await loadAll();
+    if (!S.L.val || !S.L.seq) await loadAll({ auto: true });
     else if (!S.L.planes) await planesDialog();
-    if (ready()) execute(true);
+    if (ready() && !S.result) execute(true);
     App.ui.go('home');
   }
   const ready = () => ['planes', 'val', 'seq'].every((k) => S.L[k]);
@@ -407,13 +508,16 @@
         }
         const res = { role, name: F.name, ok: false, msg: '', backup: '' };
         try {
-          // 1) ¿Alguien modificó el archivo desde que se cargó?
-          const lm = await App.fs.lastModified(F.handle);
-          if (lm !== F.lastModified) throw new Error('El archivo se modificó fuera de esta página después de cargarlo. Vuelve a cargar los archivos para no perder esos cambios.');
+          // 1) ¿Alguien modificó el archivo desde que se cargó? (Planes TXT: fila por fila con ID y huella, no por fecha)
+          if (F.ptxt) { const ck = await planesCheck(F); if (!ck.ok) throw new Error(ck.msg); if (ck.took) res.took = ck.took; }
+          else {
+            const lm = await App.fs.lastModified(F.handle);
+            if (lm !== F.lastModified) throw new Error('El archivo se modificó fuera de esta página después de cargarlo. Vuelve a cargar los archivos para no perder esos cambios.');
+          }
           // 2) Permiso de escritura (el navegador puede pedir autorización)
           if (!(await App.fs.ensurePermission(S.dir))) throw new Error('No se autorizó la escritura en la carpeta.');
           // 3) Construir y verificar el contenido nuevo antes de tocar el disco
-          const bytes = role === 'planes' ? buildPlanes() : role === 'pulls' ? buildPulls() : buildSource(role, F);
+          const bytes = role === 'planes' ? (F.ptxt ? buildPlanesTxt() : buildPlanes()) : role === 'pulls' ? buildPulls() : buildSource(role, F);
           // 4) Respaldo opcional del contenido actual del original
           if (doBackup) { const cur = await App.fs.readFile(F.handle); res.backup = await App.fs.backup(S.dir, F.name, cur.bytes); }
           // 5) Reemplazar el original
@@ -433,7 +537,7 @@
           if (keepResult) S.result = runCruce();
           if (role === 'planes') S.planesDirty = false;
           const edR = S.edits.filter((x) => x.role === role), nImp = edR.filter((x) => x.kind === 'import').reduce((t, x) => t + x.n, 0), nEd = edR.length - edR.filter((x) => x.kind === 'import').length;
-          res.ok = true; res.msg = role === 'planes' ? `${App.fmtN(S.result ? S.result.rows.length : 0)} filas actualizadas` : role === 'pulls' ? `${App.fmtN(S.pulls.length)} pulls guardados` : [nEd && `${App.fmtN(nEd)} edición(es) guardadas`, nImp && `${App.fmtN(nImp)} filas integradas al final`].filter(Boolean).join(' · ') || 'Guardado';
+          res.ok = true; res.msg = role === 'planes' ? `${App.fmtN(S.result ? S.result.rows.length : 0)} filas actualizadas${res.took ? ` · se tomaron ${App.fmtN(res.took)} fila(s) que otra PC cambió` : ''}` : role === 'pulls' ? `${App.fmtN(S.pulls.length)} pulls guardados` : [nEd && `${App.fmtN(nEd)} edición(es) guardadas`, nImp && `${App.fmtN(nImp)} filas integradas al final`].filter(Boolean).join(' · ') || 'Guardado';
           S.edits = S.edits.filter((x) => x.role !== role);
         } catch (e) {
           if (res.written) { res.ok = true; res.msg = `Guardado, pero no se pudo releer: ${App.fs.explain(e)}. Vuelve a cargar los archivos.`; }

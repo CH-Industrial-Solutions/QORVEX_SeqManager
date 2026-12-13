@@ -1,4 +1,4 @@
-QORVEX · carpeta img  (V 13.06.01)
+QORVEX · carpeta img  (V 13.07)
 =====================================
 Las imagenes de QORVEX (Motor) y QORVEX MOBILE estan aqui, con los MISMOS nombres
 en los dos repositorios. Para cambiar una imagen:

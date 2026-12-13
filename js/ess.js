@@ -266,7 +266,7 @@
           <tr class="ivd"><th>Inventory vs day</th>${C.tot.map((v) => `<td class="g">${C.days(v.q).toFixed(2)}</td><td></td>`).join('')}<td></td></tr></tbody></table></div>
         <p class="muted small" style="margin:8px 0 0">El Excel lleva además las hojas <b>Arneses</b> (todos con su rack o SHORTAGE), <b>Detalle</b> (DATA completo) y <b>Huecos</b> (cortos por CIA: primero Arnés, luego BCM, Gauge, Switch y Key).</p></div>
       <div class="dgrid cfg2">
-        <div class="dpanel"><div class="dph"><h3>Programación</h3>${App.auth.isAdmin() ? '<button class="btn sm" id="esCfg">Cambiar en CONFIG</button>' : ''}</div>
+        <div class="dpanel"><div class="dph"><h3>Programación</h3>${App.auth.canCfg() ? '<button class="btn sm" id="esCfg">Cambiar en CONFIG</button>' : ''}</div>
           <p class="essp">${cfgR.on && cfgR.times.length && cfgR.days.length ? `Se guarda solo en <b>Data Base\\${DIR}</b> los <b>${cfgR.days.map((d) => DN.at(d)).join(', ')}</b> a las <b>${cfgR.times.join(', ')}</b> · cobertura: ${cfgR.cover === 'days' ? `desde hoy, ${cfgR.coverDays} día(s)` : 'todo'}.` : 'Sin programación activa.'}</p>
           ${nr ? `<p class="muted small">Próxima ejecución: <b>${App.fDT(nr.getTime())}</b>. Requiere que QORVEX esté abierto con sesión en alguna PC; si estaba cerrado, se genera al abrirlo ese mismo día.</p>` : ''}</div>
         <div class="dpanel"><div class="dph"><h3>Reportes guardados</h3><span class="muted small">Data Base\\${DIR}</span></div><div id="essList" class="muted small">Leyendo…</div></div>

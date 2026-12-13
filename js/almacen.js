@@ -18,13 +18,13 @@
     try {
       const db = await open();
       return await new Promise((res, rej) => { const q = db.transaction(ST).objectStore(ST).get(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
-    } catch (e) { return undefined; }
+    } catch (e) { if (window.QXcarpeta) window.QXcarpeta.warnStore(e); return undefined; } // V 13.07: aviso visible
   }
   async function set(k, v) {
     try {
       const db = await open();
       await new Promise((res, rej) => { const t = db.transaction(ST, 'readwrite'); t.objectStore(ST).put(v, k); t.oncomplete = res; t.onerror = () => rej(t.error); });
-    } catch (e) { /* sin memoria persistente: la app sigue funcionando */ }
+    } catch (e) { if (window.QXcarpeta) window.QXcarpeta.warnStore(e); /* la app sigue funcionando, con aviso visible */ }
   }
   App.store = { get, set };
 })(window.App);

@@ -20,8 +20,7 @@
     if (BASE.includes(k)) return { role: 'planes' };
     const c = App.motor.CALC.find((x) => x.k === k);
     if (c && c.src !== 'count') return { role: c.src, comp: c.comp };
-    if (k === 'status' || k === 'start') return { role: 'planes' };
-    if (k === 'pull') return { role: 'pulls' };
+    if (k === 'status' || k === 'start' || k === 'pull') return { role: 'planes' }; // V 14.4: Pull es un dato de Planes (ya no hay lista de Pulls)
     return null;
   }
   const editable = (k) => !!target(k);

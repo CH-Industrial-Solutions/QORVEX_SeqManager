@@ -14,7 +14,7 @@
   const { normTxt, pad } = App;
   const NAME = 'Correcciones_Motor.txt';
   const HEAD = ['Fecha', 'Hora', 'Tipo', 'Archivo', 'ID', 'Fila', 'Job', 'Componente', 'Campo', 'Valor anterior', 'Valor nuevo', 'Equipo'];
-  const FIELD = { contenedor: 'cont' };            // Campo (texto) → columna de captura
+  const FIELD = { contenedor: 'cont', job: 'job', componente: 'comp', turno: 'turno', placas: 'plates' };
   const TIPO = { val: 'Validación', seq: 'Secuencia' };
   const C = { file: null, rows: [], pending: [] }; // file: { handle, lastModified }
 
@@ -32,35 +32,64 @@
     C.file = { lastModified: raw.lastModified };
   }
 
-  /** Aplica en memoria las correcciones guardadas + las pendientes a las filas de las tabletas */
+  function setSheetCell(L, row, i, val) {
+    if (!L || !L.wb || !L.sheet || !L.wb.Sheets[L.sheet] || row.r == null || i < 0) return;
+    const ws = L.wb.Sheets[L.sheet];
+    const c0 = (L.t && L.t.c0 != null) ? L.t.c0 : 0;
+    const ref = XLSX.utils.encode_cell({ r: row.r, c: c0 + i });
+    if (val === '' || val == null) { delete ws[ref]; }
+    else { ws[ref] = { t: typeof val === 'number' ? 'n' : 's', v: val, w: String(val) }; }
+  }
+
+  /** Aplica en memoria las correcciones guardadas + las pendientes a las filas de tabletas y Motor */
   function applyTo(role) {
-    const X = (App.S.X && App.S.X[role]) || [];
+    const X = [...((App.S.X && App.S.X[role]) || []), ...(App.S.L && App.S.L[role] ? [App.S.L[role]] : [])];
     let ok = 0, miss = 0;
     [...C.rows, ...C.pending].filter((c) => roleOf(c.tipo) === role).forEach((c) => {
       const L = X.find((x) => x.name.toLowerCase() === String(c.file || '').toLowerCase());
-      const k = FIELD[normTxt(c.campo)];
-      if (!L || !k || L.t.cols[k] == null || L.t.cols[k] < 0) { miss++; return; }
+      if (!L || !L.t) { miss++; return; }
       const ci = idCol(L);
       const row = c.id !== '' && c.id != null && ci >= 0 ? L.t.rows.find((r) => String(r.v[ci]) === String(c.id)) : L.t.rows.find((r) => r.r + 1 === Number(c.fila));
       if (!row) { miss++; return; }
-      const i = L.t.cols[k];
+      if (normTxt(c.campo) === 'eliminado') { row._deleted = true; ok++; return; }
+      const k = FIELD[normTxt(c.campo)];
+      const i = k && L.t.cols[k] != null && L.t.cols[k] >= 0 ? L.t.cols[k] : L.t.headers.map(normTxt).indexOf(normTxt(c.campo));
+      if (i < 0) { miss++; return; }
       while (row.v.length <= i) row.v.push(null);
-      row.v[i] = c.despues === '' ? null : c.despues;
+      const nv = c.despues === '' ? null : c.despues;
+      row.v[i] = nv;
+      setSheetCell(L, row, i, nv);
       ok++;
     });
     return { ok, miss };
   }
 
-  /** Nueva corrección (queda pendiente hasta "Guardar en Excel") y se refleja de inmediato en memoria */
-  function add(role, L, row, k, v, info) {
-    const i = L.t.cols[k], d = new Date();
-    const antes = row.v[i];
+  function addField(role, L, row, k, campoLabel, v, info) {
+    const i = k && L.t.cols[k] != null && L.t.cols[k] >= 0 ? L.t.cols[k] : L.t.headers.map(normTxt).indexOf(normTxt(campoLabel));
+    if (i < 0) return;
+    const d = new Date(), antes = row.v[i];
     while (row.v.length <= i) row.v.push(null);
-    row.v[i] = v === '' ? null : v;
+    const nv = v === '' ? null : v;
+    row.v[i] = nv;
+    setSheetCell(L, row, i, nv);
     C.pending.push({
       fecha: `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`, hora: `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`,
-      tipo: TIPO[role], file: L.name, id: idOf(L, row), fila: row.r + 1, job: info.job, comp: info.comp, campo: 'Contenedor',
-      antes: antes ?? '', despues: v ?? '', equipo: `QORVEX (Motor)${App.lock && App.lock.who() ? ' · ' + App.lock.who() : ''}`,
+      tipo: TIPO[role], file: L.name, id: idOf(L, row), fila: row.r + 1, job: info.job || '', comp: info.comp || '', campo: campoLabel,
+      antes: antes ?? '', despues: v ?? '', equipo: `QORVEX (Motor)${App.auth && App.auth.user() ? ' · ' + App.auth.user().name : ''}`,
+    });
+  }
+
+  function add(role, L, row, k, v, info) {
+    return addField(role, L, row, k, 'Contenedor', v, info);
+  }
+
+  function removeRow(role, L, row, info) {
+    const d = new Date();
+    row._deleted = true;
+    C.pending.push({
+      fecha: `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`, hora: `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`,
+      tipo: TIPO[role], file: L.name, id: idOf(L, row), fila: row.r + 1, job: info.job || '', comp: info.comp || '', campo: 'ELIMINADO',
+      antes: info.job || '', despues: 'ELIMINADO', equipo: `QORVEX (Motor)${App.auth && App.auth.user() ? ' · ' + App.auth.user().name : ''}`,
     });
   }
   const count = (role) => C.pending.filter((c) => !role || roleOf(c.tipo) === role).length;
@@ -81,5 +110,5 @@
   }
 
   const reset = () => { C.pending = []; };
-  App.corr = { NAME, load, applyTo, add, count, save, reset, get rows() { return C.rows; } };
+  App.corr = { NAME, load, applyTo, add, addField, removeRow, count, save, reset, get rows() { return C.rows; } };
 })(window.App);

@@ -1,6 +1,6 @@
 /*! QORVEX · © 2026 CH Industrial Solutions · Ing. Carlos Alberto Hernández Hernández · Todos los derechos reservados. Software propietario: prohibida su copia, modificación o distribución sin autorización por escrito. Ver LEGAL.md y LICENSE.txt. */
 /* =====================================================================
-   vistas.js — pantallas: Archivos, Planes, Pulls y resultado del guardado
+   vistas.js — pantallas: Archivos, Planes y resultado del guardado
    ===================================================================== */
 (function (App) {
   const { $, $$, esc, fmtN, show, toast, normKey, normTxt } = App;
@@ -11,8 +11,8 @@
     ['home', 'INICIO', 'Panel general'],
     ['planes', 'DATA', 'Cruce de información'],
     ['dash', 'DASHBOARD', 'Material disponible'],
-    ['pulls', 'PULLS', 'Lista de pulls'],
     ['prod', 'PRODUCTIVIDAD', 'Turnos y personas'],
+    ['foleado', 'FOLEADO', 'Material urgente a operación'],
     ['lbl', 'ETIQUETAS', 'Impresión 6 × 4'],
     ['inv', 'INVENTARIO', 'Confirmación física'],
     ['rep', 'REPORTES', 'External Sequence Status'],
@@ -20,12 +20,16 @@
   const SEC = [    // secundarios (botones en la barra superior)
     ['val', 'VALIDATE', 'Excel de Validación completo'],
     ['seq', 'SEQUENCE', 'Excel de Secuencia completo'],
+    ['dev', 'DEVOLUCIONES', 'Registros de devoluciones'],
     ['files', 'ARCHIVOS', 'Archivos y carpeta de trabajo'],
     ['config', 'CONFIG', 'Turnos, metas, supervisores, usuarios y etiquetas'],
   ];
   /* Íconos (SVG en línea, toman el color del texto) */
   const sv = (d, f) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" ${f ? 'fill="currentColor" stroke="none"' : 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"'}>${d}</svg>`;
   const ICO = {
+    cal: sv('<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/>'),
+    clock: sv('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
+    sync: sv('<path d="M20 11a8 8 0 0 0-14.5-4.6L4 8"/><path d="M4 3.5V8h4.5"/><path d="M4 13a8 8 0 0 0 14.5 4.6L20 16"/><path d="M20 20.5V16h-4.5"/>'),
     home: sv('<path d="M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>', 1),
     planes: sv('<rect x="4" y="12" width="3.5" height="8" rx=".6"/><rect x="10.2" y="7" width="3.5" height="13" rx=".6"/><rect x="16.5" y="3.5" width="3.5" height="16.5" rx=".6"/>', 1),
     dash: sv('<rect x="3.5" y="3.5" width="7.5" height="7.5" rx="1.5"/><rect x="13" y="3.5" width="7.5" height="7.5" rx="1.5"/><rect x="3.5" y="13" width="7.5" height="7.5" rx="1.5"/><rect x="13" y="13" width="7.5" height="7.5" rx="1.5"/>', 1),
@@ -55,18 +59,19 @@
   ICO.out = sv('<path d="M14 4h4.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H14"/><path d="M10 8l-4 4 4 4M6 12h10"/>');
   ICO.pen = sv('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>');
   ICO.eye = sv('<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>');
-  ICO.val = ICO.check; ICO.seq = ICO.flow; ICO.cube = ICO.pulls; ICO.prod = ICO.trend;
+  ICO.val = ICO.check; ICO.seq = ICO.flow; ICO.dev = sv('<path d="M9 14l-4-4 4-4"/><path d="M5 10h11a4 4 0 0 1 0 8h-1"/>'); ICO.foleado = ICO.doc; ICO.cube = ICO.pulls; ICO.prod = ICO.trend;
   const isLight = () => document.documentElement.dataset.theme === 'light';
   function setTheme(th) { document.documentElement.dataset.theme = th; try { localStorage.setItem('qorvex_theme', th); } catch (e) {} }
 
   const PF = {};   // filtros de Planes (se inicializan en la sección PLANES)
-  const LF = { q: '', inPlanes: '', com: '' };                                       // filtros de Pulls
 
+  /* V 13.08: anchos fijos de la tabla DATA (iguales en «Todas las filas» y «Pantalla completa») */
+  const COLW = { aor: 92, job: 96, ls: 64, cia: 58, status: 100, start: 108, estado: 78, cambios: 190 };
   const COLS = [ // orden de la hoja Planes
     ['aor', 'AOR'], ['job', 'JOB'], ['ls', 'LS'], ['cia', 'Cia'],
     ['idArnes', 'Arnés'], ['idBcm', 'ID-BCM'], ['secBcm', 'Sec-BCM'], ['idCluster', 'ID-Cluster'], ['secCluster', 'Sec-Cluster'],
     ['idSwGde', 'ID-Switch Gde'], ['qy', 'QY'], ['secSwGde', 'Sec-Switch Gde'], ['idSwCh', 'ID-Switch Ch'], ['secSwCh', 'Sec-Switch Ch'],
-    ['idKey', 'ID-Key'], ['secKey', 'Sec-Key'], ['status', 'Status'], ['start', 'Start Date'], ['pull', 'Pull'], ['estado', 'Estado'],
+    ['idKey', 'ID-Key'], ['secKey', 'Sec-Key'], ['status', 'Status'], ['start', 'Start Date'], ['estado', 'Estado'], ['cambios', 'Cambios'],
   ];
   const BASE = ['aor', 'job', 'ls', 'cia'];
   const DELIV = new Set(COLS.map(([k]) => k).filter((k) => /^(id|sec)[A-Z]/.test(k))); // celdas que se buscan en Entregas.xlsx
@@ -100,20 +105,19 @@
       <div class="shell ${SIDE.min ? 'min' : ''}">
       <aside class="side">
         <div class="sd-top"><button class="sd-tg" id="bSide" title="${SIDE.min ? 'Mostrar menú con nombres' : 'Mostrar solo íconos'}" aria-label="Mostrar u ocultar nombres del menú">${ICO.menu}</button></div>
-        <div class="sd-brand" id="bHome" title="Inicio"><img src="img/q-oscuro.png" alt=""><div class="bt"><span class="bn">QORVE<i>X</i></span><small>Manufacturing Intelligence Engine</small></div></div>
+        <div class="sd-brand" id="bHome" title="Inicio"><img src="img/q-${isLight() ? 'claro' : 'oscuro'}.png" alt=""><div class="bt"><span class="bn">QORVE<i>X</i></span><small>Manufacturing Intelligence Engine</small></div></div>
         <nav class="sd-nav">
-          ${group('Operación', ['home', 'planes', 'dash', 'pulls', 'inv', 'lbl'])}
+          ${group('Operación', ['home', 'planes', 'dash', 'inv', 'foleado', 'lbl'])}
           ${group('Indicadores', ['prod', 'rep'])}
           ${group('Registros', ['val', 'seq'])}
-          ${group('Sistema', ['files', admin ? 'config' : null])}
+          ${group('Sistema', ['files', App.auth.canCfg() ? 'config' : null])}
           <a class="sd-it" href="${App.LINKS.mobile}" data-qxapp="QORVEX_MOBILE" data-local="../QORVEX_MOBILE/index.html" rel="noopener" title="Abrir QORVEX MOBILE en su propia ventana">${ICO.mobile}<span class="tx"><b>QORVEX MOBILE ↗</b><small>Abrir en su propia ventana</small></span></a>
         </nav>
         <div class="sd-foot">
-          ${u ? `<div class="sd-user"><b>${esc(u.name)}</b><span>${esc(App.auth.roleTxt(u.role))}</span></div>` : ''}
+          ${u ? `<div class="sd-user"><b>${esc(u.name)}</b><span>${App.cfg.isMaster() ? '👑 Admin master' : esc(App.auth.roleTxt(App.auth.roleNow()))}</span></div>` : ''}
           ${mode ? `<button class="sd-btn sd-mode ${canEd ? 'ed' : 'ro'}" id="bMode" title="Cambiar de modo (Editor / Consulta)">${canEd ? ICO.pen : ICO.eye}<span class="tx">${canEd ? 'Editor' : 'Consulta'}</span></button>` : ''}
-          <button class="sd-btn" id="bTheme" title="Cambiar a tema ${isLight() ? 'oscuro' : 'claro'}">${isLight() ? ICO.sun : ICO.moon}<span class="tx">Tema ${isLight() ? 'claro' : 'oscuro'}</span></button>
           ${mode ? `<button class="sd-btn" id="bOut" title="Cerrar sesión y liberar el modo Editor">${ICO.out}<span class="tx">Cerrar sesión</span></button>` : ''}
-          <div class="sd-ver">V 13.06.01</div>
+          <div class="sd-ver">V 14.0.1</div>
         </div>
       </aside>
       <div class="mwrap">
@@ -121,7 +125,8 @@
           <div class="pg-t"><b>${esc(pt)}</b><small>${esc(pd)}</small></div>
           <span class="sp"></span>
           ${S.dir ? `<div class="chip" title="Carpeta de trabajo">📁 ${esc(S.dir.name)}</div>` : ''}
-          ${S.dir ? `<button class="btn ghost" id="bChange" title="Cambiar carpeta de trabajo">Carpeta</button>` : ''}
+          <div class="thsw" role="group" aria-label="Tema"><button type="button" data-th="dark" class="${isLight() ? '' : 'on'}">Black</button><button type="button" data-th="light" class="${isLight() ? 'on' : ''}">White</button></div>
+          ${S.dir ? `<button class="btn ghost qx-sync ${SYNC.on ? 'spin' : ''}" id="bSync" title="Sincronizar: leer Validación, Secuencia, Devoluciones y Entregas nuevas de la carpeta y rehacer el cruce" aria-label="Sincronizar">${ICO.sync}</button>` : ''}
           ${canEd || !mode ? `<button class="btn save ${dirty ? 'on' : ''}" id="bSave" ${App.S.L.planes && canEd ? '' : 'disabled'}>${ICO.save}<span>Guardar${dirty ? ' •' : ''}</span></button>` : ''}
         </header>
         <main id="main"></main>
@@ -132,16 +137,16 @@
     document.body.classList.toggle('fullview', TAB === 'planes' && PF.view === 'all' && !!S.result);
     $$('.sd-it[data-t]').forEach((b) => (b.onclick = () => go(b.dataset.t)));
     $('#bSide').onclick = () => { SIDE.min = !SIDE.min; try { localStorage.setItem('qx_side_min', SIDE.min ? '1' : ''); } catch (e) {} $('.shell').classList.toggle('min', SIDE.min); $('#bSide').title = SIDE.min ? 'Mostrar menú con nombres' : 'Mostrar solo íconos'; fitTable(); };
-    if ($('#bChange')) $('#bChange').onclick = () => guardDirty().then((ok) => ok && App.connect(false));
     if ($('#bSave')) $('#bSave').onclick = saveDialog;
+    if ($('#bSync')) $('#bSync').onclick = syncNow;
     if ($('#bLegal')) $('#bLegal').onclick = (e) => { e.preventDefault(); App.legal.open(); };
     if ($('#bMode')) $('#bMode').onclick = async () => { if (App.lock.canEdit() && (S.planesDirty || S.pullsDirty || Object.values(S.dirty || {}).some(Boolean)) && !(await App.confirmBox('Cambiar de modo', '<p>Hay cambios sin guardar. Si cambias de modo se pierden.</p>', 'Cambiar de todos modos', 'danger'))) return; await App.lock.release(); await App.lock.enter(); };
     if ($('#bOut')) $('#bOut').onclick = async () => { if (App.lock.canEdit() && (S.planesDirty || S.pullsDirty || Object.values(S.dirty || {}).some(Boolean)) && !(await App.confirmBox('Salir', '<p>Hay cambios sin guardar. Si sales se pierden.</p>', 'Salir de todos modos', 'danger'))) return; App.lock.leave('out'); };
     $('#bHome').onclick = () => go('home');
-    $('#bTheme').onclick = () => { setTheme(isLight() ? 'dark' : 'light'); render(); };
-    ({ home: () => App.mods.home($('#main')), files: vFiles, planes: vPlanes, pulls: vPulls, dash: () => App.dash.render($('#main')),
-      val: () => App.hojas.render($('#main'), 'val'), seq: () => App.hojas.render($('#main'), 'seq'),
-      prod: () => App.prod.render($('#main')), lbl: () => window.QXLabels.render($('#main'), LBLCTX), inv: () => App.inv.render($('#main')), rep: () => App.ess.render($('#main')), config: () => App.cfg.render($('#main')) })[TAB]();
+    $$('.thsw [data-th]').forEach((b) => (b.onclick = () => { setTheme(b.dataset.th); render(); })); // V 14: Black / White en la barra superior
+    ({ home: () => App.mods.home($('#main')), files: vFiles, planes: vPlanes, dash: () => App.dash.render($('#main')),
+      val: () => App.hojas.render($('#main'), 'val'), seq: () => App.hojas.render($('#main'), 'seq'), dev: () => vDevoluciones($('#main')),
+      prod: () => App.prod.render($('#main')), lbl: () => window.QXLabels.render($('#main'), LBLCTX), inv: () => App.inv.render($('#main')), foleado: () => App.foleado && App.foleado.render($('#main')), rep: () => App.ess.render($('#main')), config: () => App.cfg.render($('#main')) })[TAB]();
   }
 
   async function guardDirty() {
@@ -156,7 +161,7 @@
     if (!S.dir) {
       m.innerHTML = `<section class="hero">
         <h1>Carpeta de trabajo</h1>
-        <p>Elige la carpeta donde están los Excel de <b>Validación</b>, <b>Secuencia</b> y <b>Pulls</b> (y donde se guardará el <b>Planes</b> de trabajo).
+        <p>Elige la carpeta donde están los Excel de <b>Validación</b> y <b>Secuencia</b> (y donde se guardará el <b>Planes</b> de trabajo).
            El navegador te pedirá autorización para leerlos y guardarlos.</p>
         <div class="row">${S.savedDir ? `<button class="btn primary big" id="bRe">Reconectar a «${esc(S.savedDir.name)}»</button><button class="btn big" id="bPick">Elegir otra carpeta</button>`
           : '<button class="btn primary big" id="bPick">Seleccionar carpeta</button>'}</div>
@@ -196,18 +201,17 @@
           ${L ? `<div class="fi">✓ Hoja <b>${esc(L.sheet)}</b>${L.wb.SheetNames.length > 1 ? ` <a href="#" class="chs" data-role="${r.k}">cambiar hoja</a>` : ''} · ${fmtN(L.t.rows.length)} filas · modificado ${App.fDT(L.lastModified)}</div>
             ${L.t.warn.length ? `<div class="warn">${L.t.warn.map(esc).join('<br>')}</div>` : ''}
 `
-            : `<div class="fi muted">${S.roleFile[r.k] ? 'Sin cargar' : r.k === 'pulls' ? 'Sin archivo de Pulls' : 'Asigna un archivo'}</div>`}
+            : `<div class="fi muted">${S.roleFile[r.k] ? 'Sin cargar' : 'Asigna un archivo'}</div>`}
           ${r.multi ? `<div class="xfs">${(S.xFile[r.k] || []).map((n, i) => { const XL = X.find((x) => x.name === n); return `<div class="xf">
               <div class="xl">Archivo ${i + 2}${/_TAB/i.test(n) ? ` · tableta ${esc((n.match(/_(TAB\w*)\./i) || [])[1] || '')}` : ''}</div>
               <div class="frow"><select class="input" data-xrole="${r.k}" data-xi="${i}">${opts(n)}</select><button class="btn sm" data-xr="${r.k}" data-xi="${i}" title="Volver a leer este archivo">↻</button><button class="btn sm" data-xd="${r.k}" data-xi="${i}" title="Quitar de la lista (no borra el archivo)">✕</button></div>
               <div class="fi ${XL ? '' : 'muted'}">${XL ? `✓ Hoja <b>${esc(XL.sheet)}</b> · ${fmtN(XL.t.rows.length)} filas · modificado ${App.fDT(XL.lastModified)}` : L ? 'No se pudo leer' : 'Se lee al cargar los archivos'}</div></div>`; }).join('')}
             <select class="input xadd" data-xadd="${r.k}"><option value="">+ Agregar ${S.xFile[r.k] && S.xFile[r.k].length ? 'otro' : 'segundo'} archivo de ${r.t}…</option>${S.files.filter((f) => f.name !== S.roleFile[r.k] && !(S.xFile[r.k] || []).includes(f.name)).map((f) => `<option>${esc(f.name)}</option>`).join('')}</select></div>` : ''}
-          ${r.k === 'pulls' && !S.roleFile.pulls ? '<button class="btn sm" id="bNewPulls">Crear Pulls.xlsx en la carpeta</button>' : ''}
-          ${S.roleFile[r.k] ? `<div class="frow">${(S.dirty || {})[r.k] || (r.k === 'pulls' && S.pullsDirty) ? '<span class="pill warn">Cambios sin guardar</span>' : ''}<span class="sp"></span><button class="btn sm" data-reload="${r.k}">↻ ${L ? 'Actualizar' : 'Cargar'} este archivo</button></div>` : ''}
+          ${S.roleFile[r.k] ? `<div class="frow">${(S.dirty || {})[r.k] ? '<span class="pill warn">Cambios sin guardar</span>' : ''}<span class="sp"></span><button class="btn sm" data-reload="${r.k}">↻ ${L ? 'Actualizar' : 'Cargar'} este archivo</button></div>` : ''}
         </div>`;
       }).join('')}</div>
       ${App.ready() ? `<div class="banner ok">Todo listo. Ve a <a href="#" id="toPlanes">DATA</a> para ejecutar el cruce.</div>` : ''}
-      <div class="note"><b>Antes de guardar:</b> cierra en Excel los archivos que se van a actualizar (Planes y Pulls). Windows bloquea un archivo abierto y el guardado fallaría sin dañar nada.</div>
+      <div class="note"><b>Antes de guardar:</b> cierra en Excel el archivo que se va a actualizar (Planes). Windows bloquea un archivo abierto y el guardado fallaría sin dañar nada.</div>
       ${App.secv ? App.secv.panel() : ''}`;
     $$('select[data-role]').forEach((s) => (s.onchange = () => { S.roleFile[s.dataset.role] = s.value; delete S.L[s.dataset.role]; render(); }));
     $('#bRefresh').onclick = async () => { await App.refreshList(); render(); };
@@ -221,7 +225,6 @@
     $$('[data-xd]').forEach((b) => (b.onclick = () => xDo(b.dataset.xd, +b.dataset.xi, null)));
     $$('select[data-xadd]').forEach((s) => (s.onchange = () => s.value && xDo(s.dataset.xadd, null, s.value)));
     $$('[data-planes]').forEach((b) => (b.onclick = () => guardDirty().then((ok) => ok && App.planesDialog())));
-    if ($('#bNewPulls')) $('#bNewPulls').onclick = App.createPullsFile;
     $$('[data-reload]').forEach((b) => (b.onclick = async () => {
       const role = b.dataset.reload, r = App.ROLES.find((x) => x.k === role);
       const pend = (S.dirty || {})[role] || (role === 'pulls' && S.pullsDirty) || (role === 'planes' && S.planesDirty);
@@ -243,8 +246,8 @@
   }
 
   /* ===================== PLANES ===================== */
-  const PF0 = () => ({ q: '', estado: '', short: '', status: '', cia: '', sd: '', from: '', to: '', alert: false, page: 0 });
-  Object.assign(PF, PF0(), { view: 'pages' });
+  const PF0 = () => ({ q: '', estado: '', short: '', status: '', cia: '', sd: '', cambios: '', from: '', to: '', alert: false, page: 0, colf: {} });
+  Object.assign(PF, PF0(), { view: 'list' });
 
   /** Aplica filtros; el rango de jobs toma las filas entre ambos jobs según el orden de la hoja */
   function filteredPlanes() {
@@ -257,8 +260,10 @@
       else base = base.slice(Math.min(fi, ti), Math.max(fi, ti) + 1);
     }
     const q = normKey(PF.q) || PF.q.trim().toUpperCase();
+    const cf = Object.entries(PF.colf || {}).map(([k, t]) => [k, String(t || '').trim().toUpperCase()]).filter(([, t]) => t); // V 14: filtros por columna
     const rows = base.filter((x) => {
-      if (q && ![x.base.aor, x.base.job, ...Object.values(x.out)].some((v) => { const s = String(v ?? '').toUpperCase(); return s.includes(q) || normKey(v) === q; })) return false;
+      if (cf.length && !cf.every(([k, t]) => cellTxt(x, k).toUpperCase().includes(t))) return false;
+      if (q && ![x.base.aor, x.base.job, x.cambios, ...Object.values(x.out)].some((v) => { const s = String(v ?? '').toUpperCase(); return s.includes(q) || normKey(v) === q; })) return false;
       if (PF.cia && String(x.base.cia ?? '').trim() !== PF.cia) return false;
       if (PF.sd === 'none' && typeof x.out.start === 'number') return false;
       if (PF.sd && PF.sd !== 'none' && !(typeof x.out.start === 'number' && Math.floor(x.out.start) === +PF.sd)) return false;
@@ -269,6 +274,9 @@
       if (PF.short === '*p' && !Object.values(x.out).includes(App.motor.PEND)) return false;
       if (PF.short && PF.short[0] !== '*' && x.out[PF.short] !== App.motor.SHORT) return false;
       if (PF.status && String(x.out.status ?? '') !== PF.status) return false;
+      if (PF.cambios === 'new' && x.cambios !== 'Nuevo') return false;
+      if (PF.cambios === 'same' && x.cambios !== 'Sin cambios') return false;
+      if (PF.cambios === 'chg' && (!x.cambios || x.cambios === 'Sin cambios' || x.cambios === 'Nuevo')) return false;
       if (PF.alert && !Object.keys(x.alert).length) return false;
       return true;
     });
@@ -289,6 +297,9 @@
     const cias = R ? uniqSorted(R.rows.map((x) => x.base.cia)) : [];
     const sdates = R ? [...R.rows.reduce((m, x) => { if (typeof x.out.start === 'number') { const d = Math.floor(x.out.start); m.set(d, (m.get(d) || 0) + 1); } return m; }, new Map())].sort((a, b) => a[0] - b[0]) : [];
     const noDate = R ? R.rows.filter((x) => typeof x.out.start !== 'number').length : 0;
+    const nChg = R ? R.rows.filter((x) => x.cambios && x.cambios !== 'Sin cambios' && x.cambios !== 'Nuevo').length : 0;
+    const nNew = R ? R.rows.filter((x) => x.cambios === 'Nuevo').length : 0;
+    const nSame = R ? R.rows.filter((x) => x.cambios === 'Sin cambios').length : 0;
     m.innerHTML = `
       <div class="pfix">
       <div class="ptitle"><h1>DATA <small>Cruce de información</small></h1><span class="muted">${R ? `Cruce ejecutado ${App.fDT(R.stats.ran)}${S.planesDirty ? ' · <b class="pend">sin guardar en Excel</b>' : ' · guardado'}` : 'El cruce aún no se ejecuta'}</span>
@@ -297,19 +308,19 @@
       ${R ? `<div class="kpis" id="kpis"></div>
       <div class="filters">
         <input class="input grow" id="fq" placeholder="Buscar job, AOR o contenedor" value="${esc(PF.q)}">
-        <div class="rng"><span>Jobs</span><input class="input" id="ff" list="jobsL" placeholder="del job" value="${esc(PF.from)}" inputmode="numeric"><span>al</span><input class="input" id="ft" list="jobsL" placeholder="al job" value="${esc(PF.to)}" inputmode="numeric"></div>
-        <datalist id="jobsL">${R.rows.map((x) => `<option value="${esc(show(x.base.job))}">`).join('')}</datalist>
+        <div class="rng"><span>Jobs</span><input class="input" id="ff" placeholder="del job" value="${esc(PF.from)}" inputmode="numeric"><span>al</span><input class="input" id="ft" placeholder="al job" value="${esc(PF.to)}" inputmode="numeric"></div>
         <select class="input" id="fc"><option value="">Cia: todas</option>${cias.map((c) => `<option ${PF.cia === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
         <select class="input" id="fsd" title="Start Date"><option value="">Start Date: todas</option>${sdates.map(([d, n]) => `<option value="${d}" ${String(PF.sd) === String(d) ? 'selected' : ''}>${App.fSerial(d)} (${fmtN(n)})</option>`).join('')}${noDate ? `<option value="none" ${PF.sd === 'none' ? 'selected' : ''}>Sin Start Date (${fmtN(noDate)})</option>` : ''}</select>
         <select class="input" id="fe"><option value="">Estado: todos</option><option value="full" ${PF.estado === 'full' ? 'selected' : ''}>Completos 6/6</option><option value="part" ${PF.estado === 'part' ? 'selected' : ''}>Incompletos</option><option value="none" ${PF.estado === 'none' ? 'selected' : ''}>Sin componentes 0/6</option></select>
         <select class="input" id="fs"><option value="">Shortage: todos</option><option value="*" ${PF.short === '*' ? 'selected' : ''}>Con algún shortage</option><option value="*p" ${PF.short === '*p' ? 'selected' : ''}>Pendientes de secuenciar</option>${COLS.filter(([k]) => App.motor.CALC.some((c) => c.k === k)).map(([k, t]) => `<option value="${k}" ${PF.short === k ? 'selected' : ''}>Shortage en ${t}</option>`).join('')}</select>
         <select class="input" id="fst"><option value="">Status: todos</option>${statuses.map((s) => `<option ${PF.status === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
+        <select class="input" id="fch" title="Cambios en la última carga del plan"><option value="">Cambios: todos</option><option value="chg" ${PF.cambios === 'chg' ? 'selected' : ''}>Con cambios (${fmtN(nChg)})</option><option value="new" ${PF.cambios === 'new' ? 'selected' : ''}>Nuevos (${fmtN(nNew)})</option><option value="same" ${PF.cambios === 'same' ? 'selected' : ''}>Sin cambios (${fmtN(nSame)})</option></select>
         <label class="chk"><input type="checkbox" id="fa" ${PF.alert ? 'checked' : ''}> Con alerta</label>
         <button class="btn sm" id="fr">Quitar filtros</button>
-        <div class="seg" title="Forma de ver la tabla"><button data-v="pages" class="${PF.view === 'pages' ? 'on' : ''}">Por hojas</button><button data-v="list" class="${PF.view === 'list' ? 'on' : ''}">Todas las filas</button><button data-v="all" class="${PF.view === 'all' ? 'on' : ''}">Pantalla completa</button></div>
+        <div class="seg" title="Forma de ver la tabla"><button data-v="list" class="${PF.view !== 'all' ? 'on' : ''}">Todas las filas</button><button data-v="all" class="${PF.view === 'all' ? 'on' : ''}">Pantalla completa</button></div>
       </div>` : ''}
       </div>
-      ${R ? '<div class="tw fit" id="tw"></div><div class="pager" id="pg"></div>' : `<div class="empty">Presiona <b>Ejecutar cruce</b> para llenar las columnas 5 a 20 con los datos de Validación, Secuencia y Pulls.<br><span class="muted small">Nada se escribe en el Excel hasta que presiones “Guardar en Excel”.</span></div>`}`;
+      ${R ? '<div class="tw fit" id="tw"></div><div class="pager" id="pg"></div>' : `<div class="empty">Presiona <b>Ejecutar cruce</b> para llenar las columnas 5 a 20 con los datos de Validación y Secuencia.<br><span class="muted small">Nada se escribe en el Excel hasta que presiones “Guardar en Excel”.</span></div>`}`;
     $('#bRun').onclick = async () => { App.execute(); try { await App.ent.load(true); } catch (e) {} render(); };
     $('#bPlanes').onclick = () => guardDirty().then((ok) => ok && App.planesDialog());
     if (!R) return;
@@ -321,20 +332,51 @@
       ['Con shortage', all.filter((x) => Object.values(x.out).includes(App.motor.SHORT)).length, 'bad'],
       ['Con alerta', all.filter((x) => Object.keys(x.alert).length).length, 'warn'],
       ['Jobs sin Start Date', all.filter((x) => typeof x.out.start !== 'number').length, 'warn'],
-    ].map(([t, n, c]) => `<div class="kpi ${c}"><span>${t}</span><b>${fmtN(n)}</b></div>`).join('');
+    ].map(([t, n, c]) => `<div class="kpi ${c}"><span>${t}</span><b>${fmtN(n)}</b><i class="kbar"><em style="width:${all.length ? Math.round((n / all.length) * 100) : 0}%"></em></i></div>`).join('');
+    let VROWS = [], ROW_H = 34, vRange = [-1, -1], vRaf = 0;
+    const renderWindow = (force = false) => {
+      const tw = $('#tw'), tb = $('#tw tbody');
+      if (!tw || !tb) return;
+      if (!VROWS.length) {
+        vRange = [-1, -1];
+        tb.innerHTML = `<tr><td colspan="${COLS.length + 1}" class="muted" style="padding:18px;text-align:center">Ninguna fila coincide con los filtros.</td></tr>`;
+        return;
+      }
+      const st = tw.scrollTop, vh = tw.clientHeight || 600, buf = 16;
+      const s = Math.max(0, Math.floor(st / ROW_H) - buf);
+      const e = Math.min(VROWS.length, Math.ceil((st + vh) / ROW_H) + buf);
+      if (!force && s === vRange[0] && e === vRange[1]) return;
+      vRange = [s, e];
+      const topH = s * ROW_H, botH = (VROWS.length - e) * ROW_H;
+      const topTr = topH > 0 ? `<tr aria-hidden="true"><td colspan="${COLS.length + 1}" style="height:${topH}px;padding:0;border:0"></td></tr>` : '';
+      const botTr = botH > 0 ? `<tr aria-hidden="true"><td colspan="${COLS.length + 1}" style="height:${botH}px;padding:0;border:0"></td></tr>` : '';
+      tb.innerHTML = topTr + VROWS.slice(s, e).map((x) => `<tr data-r="${x.r}"><td class="muted">${x.r + 1}</td>${COLS.map(([k]) => cellHtml(x, k).replace('<td', `<td data-k="${k}"${App.edit.editable(k) ? ' data-ed="1"' : ''}`)).join('')}</tr>`).join('') + botTr;
+      const firstRow = tb.querySelector('tr[data-r]');
+      if (firstRow) {
+        const rh = Math.round(firstRow.getBoundingClientRect().height);
+        if (rh > 18 && rh < 80 && rh !== ROW_H) { ROW_H = rh; }
+      }
+    };
     const draw = () => {
       const { rows, rangeErr } = filteredPlanes();
-      const paged = PF.view === 'pages';
-      const pages = paged ? Math.max(1, Math.ceil(rows.length / PAGE)) : 1; PF.page = Math.min(PF.page, pages - 1);
-      const view = paged ? rows.slice(PF.page * PAGE, (PF.page + 1) * PAGE) : rows;
-      $('#tw').innerHTML = rows.length ? `<table class="t"><thead><tr><th>Fila</th>${COLS.map(([, t]) => `<th>${t}</th>`).join('')}</tr></thead><tbody>
-        ${view.map((x) => `<tr data-r="${x.r}"><td class="muted">${x.r + 1}</td>${COLS.map(([k]) => cellHtml(x, k).replace('<td', `<td data-k="${k}"${App.edit.editable(k) ? ' data-ed="1"' : ''}`)).join('')}</tr>`).join('')}</tbody></table>`
-        : `<div class="empty">${rangeErr ? esc(rangeErr) : 'Ninguna fila coincide con los filtros.'}</div>`;
-      $('#tw').scrollTop = PF._scroll || 0; PF._scroll = 0;
-      const tot = `${fmtN(rows.length)} de ${fmtN(all.length)} filas`;
-      $('#pg').innerHTML = pages > 1 ? `<button class="btn sm" id="pv" ${PF.page ? '' : 'disabled'}>‹</button><span>Hoja ${PF.page + 1} de ${pages} · ${tot}</span><button class="btn sm" id="nx" ${PF.page < pages - 1 ? '' : 'disabled'}>›</button>` : `<span>${tot}</span>`;
-      if (pages > 1) { $('#pv').onclick = () => { PF.page--; draw(); }; $('#nx').onclick = () => { PF.page++; draw(); }; }
+      VROWS = rows; vRange = [-1, -1];
+      const cfOn = Object.values(PF.colf || {}).some((v) => String(v || '').trim());
+      if (!rows.length && !cfOn) {
+        $('#tw').innerHTML = `<div class="empty">${rangeErr ? esc(rangeErr) : 'Ninguna fila coincide con los filtros.'}</div>`;
+      } else {
+        if (!$('#tw table.t')) {
+          $('#tw').innerHTML = `<table class="t fixw"><colgroup><col style="width:58px">${COLS.map(([k]) => `<col style="width:${COLW[k] || 104}px">`).join('')}</colgroup><thead><tr><th>Fila</th>${COLS.map(([, t]) => `<th>${t}</th>`).join('')}</tr><tr class="cf"><th></th>${COLS.map(([k, t]) => `<th><input data-cf="${k}" class="${PF.colf[k] ? 'on' : ''}" value="${esc(PF.colf[k] || '')}" placeholder="Filtrar" aria-label="Filtrar ${esc(t)}" autocomplete="off"></th>`).join('')}</tr></thead><tbody></tbody></table>`;
+        }
+        $('#tw').scrollTop = PF._scroll || 0; PF._scroll = 0;
+        renderWindow(true);
+      }
+      $('#pg').innerHTML = `<span>${fmtN(rows.length)} de ${fmtN(all.length)} filas · scroll continuo</span>`;
       fitTable();
+      if ($('#tw table.t')) renderWindow(true);
+    };
+    $('#tw').onscroll = () => {
+      if (vRaf) return;
+      vRaf = requestAnimationFrame(() => { vRaf = 0; renderWindow(false); });
     };
     let qt;
     const re = () => { PF.page = 0; draw(); };
@@ -345,6 +387,18 @@
     $('#fsd').onchange = (e) => { PF.sd = e.target.value; re(); };
     $('#fe').onchange = (e) => { PF.estado = e.target.value; re(); };
     $('#fs').onchange = (e) => { PF.short = e.target.value; re(); };
+    // V 14: filtros por columna (se conserva el cursor al volver a dibujar)
+    let cft;
+    $('#tw').oninput = (e) => {
+      const inp = e.target.closest('input[data-cf]'); if (!inp) return;
+      clearTimeout(cft);
+      cft = setTimeout(() => {
+        const k = inp.dataset.cf, pos = inp.selectionStart, sl = $('#tw').scrollLeft;
+        PF.colf[k] = inp.value; PF.page = 0; draw();
+        const n = $(`#tw input[data-cf="${k}"]`); $('#tw').scrollLeft = sl;
+        if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (x) { /* nada */ } }
+      }, 250);
+    };
     $('#tw').ondblclick = (e) => {
       const td = e.target.closest('td[data-k]'), tr = e.target.closest('tr[data-r]'); if (!td || !tr) return;
       const x = App.S.result.rows.find((q) => q.r === +tr.dataset.r); if (!x) return;
@@ -352,6 +406,7 @@
       App.edit.open(x, td.dataset.k, (COLS.find(([k]) => k === td.dataset.k) || [])[1] || td.dataset.k);
     };
     $('#fst').onchange = (e) => { PF.status = e.target.value; re(); };
+    $('#fch').onchange = (e) => { PF.cambios = e.target.value; re(); };
     $('#fa').onchange = (e) => { PF.alert = e.target.checked; re(); };
     $$('.seg [data-v]').forEach((b) => (b.onclick = () => { PF.view = b.dataset.v; setFull(PF.view === 'all'); render(); }));
     $('#fr').onclick = () => { Object.assign(PF, PF0()); render(); };
@@ -368,7 +423,7 @@
     if (!on && d.fullscreenElement && d.exitFullscreen) d.exitFullscreen().catch(() => {});
   }
   document.addEventListener('fullscreenchange', () => {
-    if (!document.fullscreenElement && PF.view === 'all' && TAB === 'planes') { PF.view = 'pages'; render(); }
+    if (!document.fullscreenElement && PF.view === 'all' && TAB === 'planes') { PF.view = 'list'; render(); }
     else fitTable();
   });
 
@@ -415,12 +470,12 @@
   /** Libro nuevo con las columnas de Planes (mismos encabezados del archivo) */
   function buildExport(list) {
     const P = App.S.L.planes, SH = App.motor.SHORT;
-    const head = COLS.map(([k, t]) => { const h = P.t.headers[P.t.cols[k]]; return h == null || String(h).trim() === '' ? t : h; });
+    const head = COLS.map(([k, t]) => { if (k === 'cambios') return t; const h = P.t.headers[P.t.cols[k]]; return h == null || String(h).trim() === '' ? t : h; });
     const ws = XLSX.utils.aoa_to_sheet([head]);
     const red = { fill: { patternType: 'solid', fgColor: { rgb: 'F9D4D4' } }, font: { color: { rgb: '9B2C2C' }, bold: true } };
     head.forEach((_, c) => { ws[XLSX.utils.encode_cell({ r: 0, c })].s = { font: { bold: true, color: { rgb: 'FFFFFF' } }, fill: { patternType: 'solid', fgColor: { rgb: '0E2A40' } } }; });
     list.forEach((x, i) => COLS.forEach(([k], c) => {
-      const v = BASE.includes(k) ? x.base[k] : x.out[k];
+      const v = k === 'cambios' ? (x.cambios || '') : BASE.includes(k) ? x.base[k] : x.out[k];
       App.xl.setCell(ws, i + 1, c, v, App.motor.styleOf(v), x.alert[k] ? `⚠ ${x.alert[k]}` : null, k === 'start' && typeof v === 'number' ? 'dd/mm/yyyy' : null);
     }));
     ws['!cols'] = head.map((h) => ({ wch: Math.max(10, String(h).length + 2) }));
@@ -429,143 +484,81 @@
     return App.xl.serialize(wb, 'export.xlsx');
   }
 
+  /** Texto que se ve en la celda (para los filtros por columna) */
+  function cellTxt(x, k) {
+    if (BASE.includes(k)) return String(show(x.base[k]) ?? '');
+    if (k === 'cambios') return String(x.cambios || '');
+    if (k === 'estado') return `${x.onHand}/6`;
+    const v = x.out[k];
+    if (v === App.motor.SHORT) return 'SHORTAGE';
+    if (v === App.motor.PEND) return 'PENDIENTE';
+    if (k === 'start' && typeof v === 'number') return App.fSerial(v);
+    return String(show(v) ?? '');
+  }
+
   function cellHtml(x, k) {
     if (BASE.includes(k)) return `<td class="${k === 'job' ? 'b' : ''}">${esc(show(x.base[k]))}</td>`;
+    if (k === 'cambios') {
+      if (!x.cambios) return '<td class="muted">—</td>';
+      if (x.cambios === 'Sin cambios') return '<td class="muted">Sin cambios</td>';
+      if (x.cambios === 'Nuevo') return '<td class="deliv" title="Job nuevo en la última carga del plan"><span class="qp">Nuevo</span></td>';
+      return `<td class="pendc" title="${esc(x.cambios)}"><span class="qp" style="max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle">${esc(x.cambios)}</span></td>`;
+    }
     const v = x.out[k];
     if (k === 'estado') return `<td><div class="est" title="${x.onHand} de 6 componentes on hand">${[0, 1, 2, 3, 4, 5].map((i) => `<i class="${i < x.onHand ? 'on' : ''}"></i>`).join('')}<span>${x.onHand}/6</span></div></td>`;
-    if (x.entj && x.entj[k] && (v === App.motor.SHORT || v === App.motor.PEND)) { const ej = x.entj[k]; return `<td class="deliv entj" title="Entrega por job · ${esc(ej.fecha || '')} ${esc(String(ej.hora || '').slice(0, 5))}${ej.name ? ` · ${esc(ej.name)}` : ''} · ${esc(ej.dev)}${ej.motivo ? ` · ${esc(ej.motivo)}` : ''}">ENTREGADO</td>`; }
-    if (v === App.motor.SHORT) return '<td class="short">SHORTAGE</td>';
-    if (v === App.motor.PEND) return '<td class="pendc">PENDIENTE</td>';
+    if (x.entj && x.entj[k] && (v === App.motor.SHORT || v === App.motor.PEND)) { const ej = x.entj[k]; return `<td class="deliv entj" title="Entrega por job · ${esc(ej.fecha || '')} ${esc(String(ej.hora || '').slice(0, 5))}${ej.name ? ` · ${esc(ej.name)}` : ''} · ${esc(ej.dev)}${ej.motivo ? ` · ${esc(ej.motivo)}` : ''}">${'<span class="qp">ENTREGADO</span>'}</td>`; }
+    if (v === App.motor.SHORT) return '<td class="short"><span class="qp">SHORTAGE</span></td>';
+    if (v === App.motor.PEND) return '<td class="pendc"><span class="qp">PENDIENTE</span></td>';
     if (k === 'start' && typeof v === 'number') return `<td>${App.fSerial(v)}</td>`;
     const en = DELIV.has(k) && v != null && v !== '' && App.ent && App.ent.get(v);
     const ej = x.entj && x.entj[k];
-    if (ej) return `<td class="deliv entj" title="Entrega por job · ${esc(ej.fecha || '')} ${esc(String(ej.hora || '').slice(0, 5))}${ej.name ? ` · ${esc(ej.name)}` : ''} · ${esc(ej.dev)}${ej.motivo ? ` · ${esc(ej.motivo)}` : ''}${v != null && v !== '' && v !== App.motor.SHORT ? ` · caja ${esc(show(v))}` : ''}">ENTREGADO</td>`;
+    if (ej) return `<td class="deliv entj" title="Entrega por job · ${esc(ej.fecha || '')} ${esc(String(ej.hora || '').slice(0, 5))}${ej.name ? ` · ${esc(ej.name)}` : ''} · ${esc(ej.dev)}${ej.motivo ? ` · ${esc(ej.motivo)}` : ''}${v != null && v !== '' && v !== App.motor.SHORT ? ` · caja ${esc(show(v))}` : ''}">${'<span class="qp">ENTREGADO</span>'}</td>`;
+    const fl = x.fol && x.fol[k];
+    if (fl) return `<td class="deliv entj" title="Material foleado · ${esc(fl.folio)} · ${esc(fl.fecha)} · Entrega: ${esc(fl.entrega)} · Recibe: ${esc(fl.recibe)}"><span class="qp">${esc(show(v))}</span></td>`;
     const dv = x.dev && x.dev[k];
-    if (dv && !en) return `<td class="devc" title="Devolución de línea · caja ${esc(show(v))} · ${esc(dv.fecha || '')} ${esc(String(dv.hora || '').slice(0, 5))}${dv.name ? ` · ${esc(dv.name)}` : ''} · ${esc(dv.dev)}">${esc(show(v))} · DEV</td>`;
-    if (en) return `<td class="deliv" title=""${esc(show(v))} · Entregado ${esc(en.fecha)}${en.name ? ` · ${esc(en.name)}` : ''}${en.com ? ` · ${esc(en.com)}` : ''}">ENTREGADO</td>`;
-    const al = x.alert[k];
-    return `<td>${esc(show(v))}${al ? ` <span class="al" title="${esc(al)}">⚠</span>` : ''}</td>`;
-  }
-
-  /* ===================== PULLS ===================== */
-  function vPulls() {
-    const S = App.S, m = $('#main');
-    if (!S.L.pulls) {
-      m.innerHTML = `<div class="empty">No hay archivo de Pulls cargado.<br><span class="muted small">Asígnalo en la pestaña <b>Archivos</b> o crea <b>Pulls.xlsx</b> desde ahí.</span></div>`;
-      return;
-    }
-    const planesJobs = new Set(S.result ? S.result.rows.map((x) => x.jobKey) : S.L.planes ? S.L.planes.t.rows.map((row) => normKey(App.xl.val(S.L.planes.t, row, 'job'))) : []);
-    m.innerHTML = `
-      <div class="ptitle"><h1>PULLS <small>Lista de pulls</small></h1><span class="muted">${esc(S.L.pulls.name)} · hoja ${esc(S.L.pulls.sheet)}${S.pullsDirty ? ' · <b class="pend">cambios sin guardar</b>' : ''}</span></div>
-      <div class="panel">
-        <div class="addrow">
-          <input class="input" id="aj" placeholder="Job" inputmode="numeric">
-          <input class="input" id="ac" placeholder="Contenedor">
-          <input class="input grow" id="am" placeholder="Comentario (opcional)">
-          <button class="btn primary" id="bAdd">Agregar</button>
-          <button class="btn" id="bPaste">Pegar lista desde Excel</button>
-        </div>
-      </div>
-      <div class="filters">
-        <input class="input grow" id="lq" placeholder="Buscar job, contenedor o comentario" value="${esc(LF.q)}">
-        <select class="input" id="li"><option value="">Todos</option><option value="si" ${LF.inPlanes === 'si' ? 'selected' : ''}>Job está en Planes</option><option value="no" ${LF.inPlanes === 'no' ? 'selected' : ''}>Job NO está en Planes</option><option value="dup" ${LF.inPlanes === 'dup' ? 'selected' : ''}>Job repetido</option></select>
-        <select class="input" id="lc"><option value="">Comentario: todos</option><option value="con" ${LF.com === 'con' ? 'selected' : ''}>Con comentario</option><option value="sin" ${LF.com === 'sin' ? 'selected' : ''}>Sin comentario</option></select>
-        <button class="btn sm" id="lr">Quitar filtros</button>
-        <span class="sp"></span><button class="btn danger sm" id="bDelF">Eliminar filtrados</button>
-      </div>
-      <div class="tw" id="lt"></div>`;
-    const counts = new Map(); S.pulls.forEach((p) => { const k = normKey(p.job); counts.set(k, (counts.get(k) || 0) + 1); });
-    const filt = () => {
-      const q = LF.q.trim().toUpperCase();
-      return S.pulls.filter((p) => {
-        const k = normKey(p.job);
-        if (q && ![p.job, p.cont, p.com].some((v) => String(v ?? '').toUpperCase().includes(q))) return false;
-        if (LF.inPlanes === 'si' && !planesJobs.has(k)) return false;
-        if (LF.inPlanes === 'no' && planesJobs.has(k)) return false;
-        if (LF.inPlanes === 'dup' && counts.get(k) < 2) return false;
-        if (LF.com === 'con' && !String(p.com ?? '').trim()) return false;
-        if (LF.com === 'sin' && String(p.com ?? '').trim()) return false;
-        return true;
-      });
-    };
-    const draw = () => {
-      const rows = filt();
-      $('#lt').innerHTML = rows.length ? `<table class="t"><thead><tr><th>#</th><th>Job</th><th>Contenedor</th><th>Comentario</th><th>En Planes</th><th></th></tr></thead><tbody>
-        ${rows.map((p) => { const k = normKey(p.job); return `<tr data-id="${p.id}">
-          <td class="muted">${S.pulls.indexOf(p) + 1}</td>
-          <td><input class="cell" data-f="job" value="${esc(show(p.job))}"></td>
-          <td><input class="cell" data-f="cont" value="${esc(show(p.cont))}"></td>
-          <td><input class="cell wide" data-f="com" value="${esc(show(p.com))}"></td>
-          <td>${planesJobs.has(k) ? '<span class="pill ok">Sí</span>' : '<span class="pill">No</span>'}${counts.get(k) > 1 ? ' <span class="al" title="Este job aparece más de una vez en Pulls">⚠ repetido</span>' : ''}</td>
-          <td><button class="btn sm danger" data-del="${p.id}">Quitar</button></td></tr>`; }).join('')}</tbody></table>
-        <div class="pager"><span>${fmtN(rows.length)} de ${fmtN(S.pulls.length)} pulls</span></div>`
-        : `<div class="empty">${S.pulls.length ? 'Ningún pull coincide con los filtros.' : 'Aún no hay pulls. Agrégalos arriba o pégalos desde Excel.'}</div>`;
-      $$('#lt input.cell').forEach((inp) => (inp.onchange = () => {
-        if (!App.lock.need()) return render();
-        const p = S.pulls.find((x) => x.id === +inp.closest('tr').dataset.id), f = inp.dataset.f;
-        let v = inp.value.trim();
-        if (f === 'job') { const n = normKey(v); if (!n) { toast('El job no puede quedar vacío', 'warn'); inp.value = show(p.job); return; } v = /^\d+$/.test(n) ? Number(n) : v.toUpperCase(); }
-        if (f === 'cont') { if (!v) { toast('El contenedor no puede quedar vacío', 'warn'); inp.value = show(p.cont); return; } v = v.toUpperCase(); }
-        p[f] = v; App.pullsChanged(); render();
-      }));
-      $$('[data-del]').forEach((b) => (b.onclick = () => { if (!App.lock.need()) return; S.pulls = S.pulls.filter((x) => x.id !== +b.dataset.del); App.pullsChanged(); render(); }));
-    };
-    const add = () => {
-      if (!App.lock.need()) return;
-      const j = $('#aj').value, c = $('#ac').value;
-      if (!normKey(j)) return toast('Escribe el job', 'warn'), $('#aj').focus();
-      if (!c.trim()) return toast('Escribe el contenedor', 'warn'), $('#ac').focus();
-      App.addPulls([{ job: j, cont: c, com: $('#am').value }]);
-      render(); $('#aj').focus();
-    };
-    $('#bAdd').onclick = add;
-    ['#aj', '#ac', '#am'].forEach((s, i, a) => ($(s).onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); i < 2 ? $(a[i + 1]).focus() : add(); } }));
-    $('#bPaste').onclick = () => App.lock.need() && pasteDialog();
-    let qt;
-    $('#lq').oninput = (e) => { clearTimeout(qt); qt = setTimeout(() => { LF.q = e.target.value; draw(); }, 200); };
-    $('#li').onchange = (e) => { LF.inPlanes = e.target.value; draw(); };
-    $('#lc').onchange = (e) => { LF.com = e.target.value; draw(); };
-    $('#lr').onclick = () => { Object.assign(LF, { q: '', inPlanes: '', com: '' }); render(); };
-    $('#bDelF').onclick = async () => {
-      const rows = filt(); if (!rows.length || !App.lock.need()) return;
-      if (!(await App.confirmBox('Eliminar pulls', `<p>Se quitarán <b>${rows.length}</b> pulls de la lista (se reflejará en el Excel al guardar).</p>`, 'Eliminar', 'danger'))) return;
-      const ids = new Set(rows.map((p) => p.id)); S.pulls = S.pulls.filter((p) => !ids.has(p.id)); App.pullsChanged(); render();
-    };
-    draw();
-  }
-
-  function pasteDialog() {
-    App.modal({ title: 'Pegar lista de pulls', wide: true, body: `
-      <p class="muted">Copia desde Excel las columnas <b>Job</b>, <b>Contenedor</b> y (opcional) <b>Comentario</b>, y pégalas aquí. Una fila por pull.</p>
-      <textarea class="input" id="pt" rows="10" placeholder="123456	CONT01	Comentario"></textarea>
-      <div id="pp" class="muted small"></div>`,
-      onOpen: (el) => {
-        const t = $('#pt', el); t.focus();
-        t.oninput = () => { const r = parse(t.value); $('#pp', el).innerHTML = `${r.ok.length} filas válidas${r.bad ? ` · <b class="pend">${r.bad} sin job o contenedor (se omiten)</b>` : ''}`; };
-      },
-      buttons: [{ t: 'Cancelar' }, { t: 'Agregar', cls: 'primary', fn: (el) => {
-        const r = parse($('#pt', el).value); if (!r.ok.length) { toast('No hay filas válidas', 'warn'); return false; }
-        const n = App.addPulls(r.ok); toast(`${n} pulls agregados`, 'ok'); render();
-      } }],
-    });
-    function parse(txt) {
-      const ok = []; let bad = 0;
-      txt.split(/\r?\n/).forEach((line) => {
-        if (!line.trim()) return;
-        const c = line.split(/\t|;|,/).map((x) => x.trim());
-        if (/^job$/i.test(normTxt(c[0]))) return; // encabezado
-        if (normKey(c[0]) && c[1]) ok.push({ job: c[0], cont: c[1], com: c.slice(2).join(' ') }); else bad++;
-      });
-      return { ok, bad };
-    }
+    if (dv && !en) return `<td class="devc" title="Devolución de línea · caja ${esc(show(v))} · ${esc(dv.fecha || '')} ${esc(String(dv.hora || '').slice(0, 5))}${dv.name ? ` · ${esc(dv.name)}` : ''} · ${esc(dv.dev)}"><span class="qp">${esc(show(v))} · DEV</span></td>`;
+    if (en) return `<td class="deliv" title=""${esc(show(v))} · Entregado ${esc(en.fecha)}${en.name ? ` · ${esc(en.name)}` : ''}${en.com ? ` · ${esc(en.com)}` : ''}">${'<span class="qp">ENTREGADO</span>'}</td>`;
+    const al = x.alert[k], mv = x.moved && x.moved[k];
+    return `<td${mv ? ` class="mvd" title="${esc(App.mov.title(mv))}"` : ''}>${esc(show(v))}${mv ? ' <span class="mvi" aria-label="Cambio de contenedor">↪</span>' : ''}${al ? ` <span class="al" title="${esc(al)}">⚠</span>` : ''}</td>`;
   }
 
   /* ===================== GUARDADO ===================== */
+  /* ---------- V 13.07.03: Sincronizar (botón ↻ junto a Carpeta) ----------
+     Lee de nuevo Validación, Secuencia (archivo principal + tabletas), Devoluciones y Entregas y rehace el cruce.
+     Si hay cambios sin guardar en Validación o Secuencia, primero los guarda (solo se agregan líneas). Planes no se toca. */
+  const SYNC = { on: false };
+  const nRows = () => ['val', 'seq'].reduce((a, k) => a + App.srcs(k).reduce((t, L) => t + ((L.t && L.t.rows && L.t.rows.length) || 0), 0), 0);
+  async function syncNow() {
+    const S = App.S; if (SYNC.on || !S.dir) return;
+    const spin = (v) => { SYNC.on = v; const b = $('#bSync'); if (b) b.classList.toggle('spin', v); };
+    spin(true); let msg = null;
+    const say = (...x) => { msg = x; };
+    try {
+      const pend = ['val', 'seq'].filter((k) => S.dirty[k] && S.L[k]);
+      if (pend.length || App.corr.count()) {
+        if (!App.lock.canEdit()) { say('Hay cambios sin guardar y estás en modo Consulta: no se sincronizó.', 'warn', 6000); return; }
+        toast('Guardando los cambios de Validación / Secuencia antes de sincronizar…', 'info', 3000);
+        const res = await App.save(pend.length ? pend : ['val', 'seq'].filter((k) => S.L[k]), true);
+        if (!res.length || res.some((r) => !r.ok)) { say('No se sincronizó: revisa el resultado del guardado.', 'err', 7000); return; }
+      }
+      const before = nRows(), errs = [];
+      await App.refreshList();
+      for (const k of ['val', 'seq']) { if (!S.L[k] && !S.roleFile[k]) continue; try { await App.loadRole(k); S.edits = S.edits.filter((x) => x.role !== k); S.dirty[k] = false; } catch (e) { errs.push(e.message); } }
+      try { await App.dev.load(); } catch (e) { errs.push(`Devoluciones: ${e.message}`); }
+      try { await App.ent.load(true); } catch (e) { /* Entregas es opcional */ }
+      try { await App.mov.load(S.dir); } catch (e) { errs.push(`Cambios de contenedor: ${e.message}`); }
+      if (S.L.planes && App.ready()) App.execute(true);
+      const nu = nRows() - before;
+      if (errs.length) say(`Sincronizado con avisos: ${errs.join(' · ')}`, 'warn', 8000);
+      else say(`Sincronizado · ${nu > 0 ? `${App.fmtN(nu)} registro(s) nuevo(s)` : 'sin registros nuevos'}`, 'ok');
+    } catch (e) { say(App.fs.explain ? App.fs.explain(e) : e.message, 'err', 6000); }
+    finally { spin(false); render(); if (msg) toast(...msg); }
+  }
+
   async function saveDialog() {
     const S = App.S;
     const items = [];
     if (S.L.planes) items.push({ k: 'planes', t: `${S.L.planes.name} (Planes)`, on: S.planesDirty, dis: !S.result, why: S.result ? (S.planesDirty ? 'Columnas 5 a 20 con el cruce actual' : 'Sin cambios desde el último guardado') : 'Ejecuta el cruce primero' });
-    if (S.L.pulls) items.push({ k: 'pulls', t: `${S.L.pulls.name} (Pulls)`, on: S.pullsDirty, dis: false, why: S.pullsDirty ? `${S.pulls.length} pulls` : 'Sin cambios' });
     ['val', 'seq'].forEach((k) => {
       if (!S.L[k]) return;
       const ed = S.edits.filter((x) => x.role === k), imp = ed.filter((x) => x.kind === 'import').reduce((a, x) => a + x.n, 0), n = ed.length - ed.filter((x) => x.kind === 'import').length, on = !!S.dirty[k];
@@ -574,7 +567,7 @@
       items.push({ k, t: `${(dirtyF.length ? dirtyF.map((n) => (/_MOTOR$/.test(n) ? `${n}_${App.txt.monthTag()}.txt` : n)) : [S.L[k].name]).join(' + ')} (${App.edit.FILE_N[k]})`, on, dis: !on, why: on ? [n && `${n} edición(es)`, imp && `${imp} filas integradas`].filter(Boolean).join(' · ') : 'Sin cambios: no se actualiza' });
     });
     const sel = await App.modal({ title: 'Guardar en los archivos originales', body: `
-      <p>Planes y Pulls (Excel) se reemplazan con su versión validada. En Validación y Secuencia (TXT) <b>solo se agregan líneas al final</b>: las correcciones van a Correcciones_Motor.txt y lo integrado a los archivos _MOTOR. Si algo falla, el archivo no se toca.</p>
+      <p>Planes (Excel) se reemplaza con su versión validada. En Validación y Secuencia (TXT) <b>solo se agregan líneas al final</b>: las correcciones van a Correcciones_Motor.txt y lo integrado a los archivos _MOTOR. Si algo falla, el archivo no se toca.</p>
       <div class="opt-list">${items.map((it) => `<label class="opt ${it.dis ? 'dis' : ''}"><input type="checkbox" value="${it.k}" ${it.on && !it.dis ? 'checked' : ''} ${it.dis ? 'disabled' : ''}><span>${App.esc(it.t)}</span><small>${it.why}</small></label>`).join('')}</div>
       <label class="chk big"><input type="checkbox" id="bk" checked> Crear copia de seguridad antes de sobrescribir (en la subcarpeta <b>${App.fs.BACKUP_DIR}</b>)</label>
       <div class="note">Cierra estos archivos en Excel antes de continuar. Se conservan los datos, las fórmulas y las demás hojas; <b>no se garantiza</b> conservar formatos avanzados, formato condicional, validaciones, tablas o gráficas. Las celdas SHORTAGE quedan en rojo pastel.</div>`,
@@ -595,5 +588,32 @@
       buttons: [{ t: 'Entendido', cls: 'primary' }] });
   }
 
-  App.ui = { render, go, showResults, exportDialog, saveDialog, cellHtml: (x, k) => cellHtml(x, k), ICO, isLight, COLS, BASE };
+
+  function vDevoluciones(m) {
+    const recs = (App.dev && App.dev.recs) || [];
+    const qEl = $('#devQ');
+    const q = (qEl ? qEl.value : '').trim().toUpperCase();
+    const view = recs.filter((r) => !q || [r.job, r.cont, r.comp, r.name, r.dev].some((v) => String(v || '').toUpperCase().includes(q))).slice().reverse();
+    m.innerHTML = `
+      <div class="ptitle"><h1>DEVOLUCIONES <small>Registros de devoluciones</small></h1>
+        <span class="muted">${fmtN(recs.length)} registro(s) cargados de Devolucion_*.txt</span>
+        <span class="sp"></span>
+        <button class="btn" id="devToInv">📦 Ver resumen por Kit en Inventario</button>
+      </div>
+      <div class="filters">
+        <input class="input grow" id="devQ" placeholder="Buscar por Job, Tarima/Contenedor, componente o usuario…" value="${esc(q)}">
+      </div>
+      <div class="tw"><table class="t">
+        <thead><tr><th>Fecha</th><th>Hora</th><th>Tarima / Cont.</th><th>Job</th><th>Componente</th><th>Usuario</th><th>Equipo</th></tr></thead>
+        <tbody>${view.length ? view.map((r) => `<tr>
+          <td>${esc(r.fecha || '')}</td><td>${esc(String(r.hora || '').slice(0, 5))}</td>
+          <td class="mono">${esc(r.cont || '')}</td><td class="mono">${esc(r.job || '')}</td>
+          <td><b>${esc(r.comp || '')}</b></td><td>${esc(r.name || r.emp || '')}</td><td class="muted">${esc(r.dev || '')}</td>
+        </tr>`).join('') : '<tr><td colspan="7" class="empty">No hay devoluciones registradas.</td></tr>'}</tbody>
+      </table></div>`;
+    $('#devQ').oninput = () => vDevoluciones(m);
+    $('#devToInv').onclick = () => { go('inv'); };
+  }
+
+  App.ui = { render, go, showResults, exportDialog, saveDialog, guardDirty, cellHtml: (x, k) => cellHtml(x, k), ICO, isLight, COLS, BASE };
 })(window.App);

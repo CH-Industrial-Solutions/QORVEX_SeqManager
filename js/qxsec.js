@@ -66,7 +66,10 @@
      cifrada de su contraseña. Es la fuente de verdad de esa cuenta: aunque alguien edite
      Config_QORVEX.json, el Admin master conserva su rol y su contraseña. Solo él la cambia. */
   const SEG = 'Seguridad', MF = 'admin_master.json';
-  async function segDir(dir, create) { try { return await dir.getDirectoryHandle(SEG, { create: !!create }); } catch (e) { return null; } }
+  // V 13.07: Data Base\Ajustes\Seguridad (lee también la Seguridad de la raíz de versiones anteriores)
+  async function segDir(dir, create) {
+    try { if (G.QXcarpeta) { if (create) await G.QXcarpeta.migrate(dir); return await G.QXcarpeta.segDir(dir, create); } return await dir.getDirectoryHandle(SEG, { create: !!create }); } catch (e) { return null; }
+  }
   async function readMaster(dir) {
     const d = dir && (await segDir(dir, false)); if (!d) return null;
     try { const m = JSON.parse((await (await (await d.getFileHandle(MF)).getFile()).text()).replace(/^\uFEFF/, '')); return m && m.emp && m.pw ? { ...m, emp: String(m.emp).toUpperCase() } : null; } catch (e) { return null; }

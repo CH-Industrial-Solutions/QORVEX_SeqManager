@@ -14,7 +14,7 @@
   const COMPS = [['ARNES', 'Arnés'], ['BCM', 'BCM'], ['CLUSTER', 'Cluster'], ['SWGDE', 'Switch Gde'], ['SWCH', 'Switch Ch'], ['KEY', 'Llaves']];
   const CN = Object.fromEntries(COMPS);
   const TY = { val: 'Validado', seq: 'Secuenciado', dev: 'Devuelto' };
-  const F = { ty: '', comp: '', q: '' };
+  const F = { ty: '', comp: '', q: '', kitView: false };
 
   /** Arma el inventario actual */
   function build() {

@@ -10,8 +10,9 @@
   const { $, $$, esc, fmtN, toast, pad } = App;
   const NAME = 'Config_QORVEX.json';
   const DAYS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
-  const ROLE_N = { admin: 'Supervisor / Admin', capturista: 'Capturista', validador: 'Validador' };
-  const roleOf = (r) => (r === 'admin' || r === 'capturista' ? r : 'validador'); // roles anteriores (ambos, secuenciador…) → Validador
+  // V 14.4: roles y permisos por rol en js/permisos.js (mismo archivo en QORVEX MOBILE)
+  const ROLE_N = window.QXperm.ROLE_N;
+  const roleOf = window.QXperm.roleOf; // roles anteriores (ambos, secuenciador…) → Validador
   const goal0 = () => ({ val: { jobs: 0, cont: 0 }, seq: { jobs: 0, cont: 0 } });
   const DEF = () => ({
     version: 1, updated: '', by: '',
@@ -23,6 +24,7 @@
     supervisors: [], users: [], holidays: [],
     motor: { idleMin: 30 }, mobile: { idleMin: 15 },
     brand: { wall: 1, logos: [] },
+    perms: window.QXperm.norm(null),
   });
   let CFG = DEF(), META = { loaded: false, lastModified: 0, seal: 'sin', master: null };
   const SEC = () => window.QXsec;
@@ -30,9 +32,20 @@
 
   /** External Sequence Status: rate diario, CIAs del reporte y horario de generación */
   const DEF_CIAS = [['L1', '011'], ['L2', '065'], ['SATX', '044'], ['TULSA', '014'], ['SAP', '002'], ['TSC', '498']];
+  // V 13.07.02: color de cada CIA (aviso en QORVEX MOBILE al escanear el job). Lo cambia solo Supervisor / Admin
+  const CIA_COL = { L1: '#2563EB', L2: '#16A34A', SATX: '#EA580C', TULSA: '#7C3AED', SAP: '#0D9488', TSC: '#DB2777' };
+  const CIA_PAL = ['#2563EB', '#16A34A', '#EA580C', '#7C3AED', '#0D9488', '#DB2777', '#CA8A04', '#DC2626', '#0891B2', '#4F46E5', '#65A30D', '#9333EA'];
+  const okCol = (v) => /^#[0-9A-Fa-f]{6}$/.test(String(v || ''));
+  function ciaColors(list) {
+    const used = new Set();
+    list.forEach((c) => { if (!okCol(c.k) && CIA_COL[c.n.toUpperCase()]) c.k = CIA_COL[c.n.toUpperCase()]; if (okCol(c.k)) used.add(c.k.toUpperCase()); });
+    list.forEach((c, i) => { if (!okCol(c.k)) { c.k = CIA_PAL.find((x) => !used.has(x)) || CIA_PAL[i % CIA_PAL.length]; used.add(c.k); } });
+    return list;
+  }
   function normReport(r) {
     r = r || {};
-    const cias = Array.isArray(r.cias) && r.cias.length ? r.cias.map((c) => ({ n: String(c.n || '').trim(), c: String(c.c || '').trim() })).filter((c) => c.n || c.c) : DEF_CIAS.map(([n, c]) => ({ n, c }));
+    const cias = Array.isArray(r.cias) && r.cias.length ? r.cias.map((c) => ({ n: String(c.n || '').trim(), c: String(c.c || '').trim(), k: okCol(c.k) ? c.k : '' })).filter((c) => c.n || c.c) : DEF_CIAS.map(([n, c]) => ({ n, c, k: '' }));
+    ciaColors(cias);
     const times = (Array.isArray(r.times) ? r.times : ['07:00']).map((t) => String(t).trim()).filter((t) => /^\d{1,2}:\d{2}$/.test(t)).map((t) => t.padStart(5, '0'));
     return { rate: Math.max(1, Number(r.rate) || 279), cias, on: r.on !== false, days: Array.isArray(r.days) ? r.days.map(Number).filter((d) => d >= 0 && d <= 6) : [1, 2, 3, 4, 5], times: [...new Set(times)].sort(), cover: r.cover === 'days' ? 'days' : 'all', coverDays: Math.max(1, Math.min(30, Number(r.coverDays) || 3)) };
   }
@@ -60,13 +73,17 @@
     o.brand = { wall: (o.brand && +o.brand.wall === 2) ? 2 : 1, logos: ((o.brand && o.brand.logos) || []).filter((x) => /^data:image\//.test(x)).slice(0, 3) };
     o.labels = window.QXLabels ? window.QXLabels.norm(o) : (o.labels || {}); // etiquetas 6×4: componentes, prefijos, líneas, logo
     o.report = normReport(o.report); // External Sequence Status: rate, CIAs y programación
+    o.perms = window.QXperm.norm(c && c.perms); // permisos por rol (solo los cambia el Admin master)
     return o;
   }
 
+  // V 13.07: Config_QORVEX.json vive en Data Base\Ajustes (se copia sola desde la raíz la primera vez)
+  const rd = (dir) => window.QXcarpeta.cfgRead(dir);
+  async function wr(dir, text) { try { await window.QXcarpeta.cfgWrite(dir, text); } catch (e) { throw new Error(App.fs.explain(e)); } }
   async function load() {
     const S = App.S; if (!S.dir) return CFG;
     try {
-      const raw = await App.txt.readOpt(S.dir, NAME), obj = raw ? JSON.parse(raw.text.replace(/^﻿/, '')) : null;
+      const raw = await rd(S.dir), obj = raw ? JSON.parse(raw.text.replace(/^﻿/, '')) : null;
       const seal = obj ? await SEC().sealCheck(obj) : 'sin';
       const master = await SEC().readMaster(S.dir);
       CFG = normalize(obj); SEC().enforceMaster(CFG.users, master); // el Admin master siempre conserva su rol y contraseña
@@ -77,7 +94,7 @@
   async function save(next) {
     const S = App.S;
     if (App.lock && !App.lock.canEdit()) throw new Error('Modo consulta: no se puede guardar la configuración.');
-    const cur = await App.txt.readOpt(S.dir, NAME);
+    const cur = await rd(S.dir);
     const c = normalize(next);
     const curSeal = cur ? await SEC().sealCheck(JSON.parse(cur.text.replace(/^\uFEFF/, ''))) : 'sin';
     // Si una tableta cambió el archivo mientras se editaba (por ejemplo, creó un usuario o cambió su contraseña),
@@ -91,12 +108,15 @@
           if ((du.pwAt || 0) > (mine.pwAt || 0)) Object.assign(mine, { pw: du.pw, pwAt: du.pwAt, must: du.must });
         });
       } catch (e) { console.warn('config en disco', e); }
-    } c.updated = new Date().toISOString(); c.by = (App.lock && App.lock.who()) || '';
+    }
+    // V 14.4: los permisos por rol solo los cambia el Admin master
+    if (!isMaster()) { try { c.perms = normalize(cur ? JSON.parse(cur.text.replace(/^﻿/, '')) : null).perms; } catch (e) { c.perms = CFG.perms; } }
+    c.updated = new Date().toISOString(); c.by = (App.lock && App.lock.who()) || '';
     SEC().enforceMaster(c.users, await SEC().readMaster(S.dir));
     c.sello = await SEC().seal(c);
     if (!(await App.fs.ensurePermission(S.dir))) throw new Error('No se autorizó la escritura en la carpeta.');
     if (cur) { try { await App.fs.backup(S.dir, NAME, new TextEncoder().encode(cur.text)); } catch (e) { console.warn(e); } }
-    await App.txt.writeWhole(S.dir, NAME, JSON.stringify(c, null, 2));
+    await wr(S.dir, JSON.stringify(c, null, 2));
     await load();
     return CFG;
   }
@@ -105,7 +125,7 @@
   async function addPending(u) {
     const S = App.S;
     if (!(await App.fs.ensurePermission(S.dir))) throw new Error('No se autorizó la escritura en la carpeta.');
-    const cur = await App.txt.readOpt(S.dir, NAME);
+    const cur = await rd(S.dir);
     const obj = cur ? JSON.parse(cur.text.replace(/^\uFEFF/, '')) : null;
     const c = normalize(obj);
     if (u.emp === 'ADMIN' || u.emp === 'MAESTRA' || c.users.some((x) => x.emp === u.emp)) throw new Error('Ese número de empleado ya está registrado.');
@@ -116,19 +136,19 @@
     if (first && !(await SEC().readMaster(S.dir))) await SEC().writeMaster(S.dir, { emp: u.emp, name: u.name, pw: u.pw }); // primer usuario = Admin master
     SEC().enforceMaster(c.users, await SEC().readMaster(S.dir));
     c.sello = await SEC().seal(c);
-    await App.txt.writeWhole(S.dir, NAME, JSON.stringify(c, null, 2));
+    await wr(S.dir, JSON.stringify(c, null, 2));
     await load();
   }
   /** Cambia una contraseña con cifrado anterior al formato nuevo (solo ese usuario, sin tocar lo demás) */
   async function upgradePw(emp, oldHash, newHash) {
     const S = App.S; if (!S.dir || !(await App.fs.ensurePermission(S.dir))) return;
-    const cur = await App.txt.readOpt(S.dir, NAME); if (!cur) return;
+    const cur = await rd(S.dir); if (!cur) return;
     const obj = JSON.parse(cur.text.replace(/^\uFEFF/, ''));
     const m = await SEC().readMaster(S.dir);
     if (m && m.emp === emp && m.pw === oldHash) await SEC().writeMaster(S.dir, { ...m, pw: newHash });
     const u = (obj.users || []).find((x) => String(x.emp || '').toUpperCase() === emp); if (!u || u.pw !== oldHash) { await load(); return; }
     u.pw = newHash; SEC().enforceMaster(obj.users, await SEC().readMaster(S.dir)); obj.sello = await SEC().seal(obj);
-    await App.txt.writeWhole(S.dir, NAME, JSON.stringify(obj, null, 2));
+    await wr(S.dir, JSON.stringify(obj, null, 2));
     await load();
   }
   /** Carpeta de una versión anterior sin Admin master: el primer Supervisor / Admin que entra lo es */
@@ -139,7 +159,7 @@
     await SEC().writeMaster(S.dir, { emp, name: u.name, pw: pwHash || u.pw }); await load(); return true;
   }
   /** Supervisores = usuarios activos con rol Supervisor / Admin */
-  const sups = () => CFG.users.filter((u) => u.role === 'admin' && u.active && u.status !== 'pendiente').map((u) => ({ emp: u.emp, name: u.name, active: true }));
+  const sups = () => CFG.users.filter((u) => window.QXperm.isSupRole(u.role) && u.active && u.status !== 'pendiente').map((u) => ({ emp: u.emp, name: u.name, active: true }));
   /** ¿Hace falta crear el primer Supervisor / Admin? (carpeta nueva) */
   const needsFirst = () => !META.master && !CFG.users.some((u) => u.role === 'admin' && u.status !== 'pendiente' && u.active && u.pw);
 
@@ -177,19 +197,29 @@
   let D = null; // borrador en edición
   function render(m) {
     const S = App.S;
-    if (!App.auth.isAdmin()) { m.innerHTML = '<div class="empty">CONFIGURACIÓN es solo para el Administrador.</div>'; return; }
+    if (!App.auth.canCfg()) { m.innerHTML = '<div class="empty">Tu rol no tiene permisos de CONFIGURACIÓN. El 👑 Admin master los otorga.</div>'; return; }
     if (!S.dir) { m.innerHTML = '<div class="empty">Primero conecta la carpeta de trabajo (ARCHIVOS).</div>'; return; }
     const ro = App.lock && !App.lock.canEdit();
     if (!D) D = JSON.parse(JSON.stringify(CFG));
     const dis = ro ? 'disabled' : '';
+    // V 14.4: cada sección según los permisos del rol (el Admin master ve y cambia todo)
+    const mst = isMaster(), pT = App.auth.can('turnos'), pU = App.auth.can('usuarios'), pC = App.auth.can('config'), pD = App.auth.can('carpeta');
+    const QP = window.QXperm;
     const cov = (() => { const cnt = new Array(1440).fill(0); D.shifts.forEach((x) => { for (let k = 0; k < 1440; k++) if (inShift(x, k)) cnt[k]++; }); return { gaps: cnt.filter((c) => !c).length, over: cnt.filter((c) => c > 1).length }; })();
     m.innerHTML = `
       <div class="ptitle"><h1>CONFIGURACIÓN <small>Turnos, metas, supervisores, usuarios, etiquetas y reportes</small></h1>
-        <span class="muted">${META.loaded ? `${esc(NAME)} · ${CFG.updated ? `guardado ${App.fDT(new Date(CFG.updated).getTime())}${CFG.by ? ` por ${esc(CFG.by)}` : ''}` : ''}` : 'Aún no existe Config_QORVEX.json: se crea al guardar'}</span>
+        <span class="muted">${META.loaded ? `Ajustes\\${esc(NAME)} · ${CFG.updated ? `guardado ${App.fDT(new Date(CFG.updated).getTime())}${CFG.by ? ` por ${esc(CFG.by)}` : ''}` : ''}` : 'Aún no existe Config_QORVEX.json: se crea al guardar'}</span>
         <span class="sp"></span><span id="cfDirty"></span>${ro ? '<span class="pill warn">Modo consulta: solo lectura</span>' : '<button class="btn" id="cfReset">Descartar cambios</button><button class="btn primary" id="cfSave">Guardar configuración</button>'}</div>
       <div class="note">QORVEX MOBILE toma de aquí los turnos, los usuarios y los supervisores cada vez que se conecta a la carpeta.</div>
+      <div class="dpanel cfg"><div class="dph"><h3>Permisos por rol</h3><span class="muted small">${mst ? 'Tú, como 👑 Admin master, los otorgas' : 'Solo lectura · los otorga el 👑 Admin master'}</span></div>
+        ${QP.table(D.perms, mst && !ro, 't mini')}
+        <div class="muted small" style="margin-top:8px">${QP.NOTE} Aplica igual en QORVEX y en QORVEX MOBILE al guardar la configuración.</div></div>
 
-      <div class="dpanel cfg"><div class="dph"><h3>Turnos, días laborables y metas</h3><span class="sp"></span>${ro ? '' : '<button class="btn sm" id="shAdd">+ Agregar turno</button>'}</div>
+      ${pD && App.S.dir ? `<div class="dpanel cfg"><div class="dph"><h3>Carpeta de trabajo</h3><span class="muted small">Permiso «Reelegir carpeta»</span></div>
+        <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap"><span>📁 Conectado a <b>${esc(App.S.dir.name)}</b></span><span class="sp"></span><button class="btn danger" id="cfDir">Cambiar carpeta…</button></div>
+        <p class="muted small" style="margin:8px 0 0">Para un proyecto nuevo de otra área: en una carpeta vacía QORVEX crea Ajustes, Config y el Admin master (el primero que se registra).</p></div>` : ''}
+
+      ${pT ? `<div class="dpanel cfg"><div class="dph"><h3>Turnos, días laborables y metas</h3><span class="sp"></span>${ro ? '' : '<button class="btn sm" id="shAdd">+ Agregar turno</button>'}</div>
         <div class="tw" style="max-height:none"><table class="t cfg-t"><thead><tr><th rowspan="2">Turno</th><th rowspan="2">Inicio</th><th rowspan="2">Fin</th><th rowspan="2">Horas</th><th rowspan="2">Días laborables</th><th colspan="2">Meta Validación</th><th colspan="2">Meta Secuencia</th><th rowspan="2"></th></tr>
           <tr><th>Jobs</th><th>Contenedores</th><th>Jobs</th><th>Contenedores</th></tr></thead><tbody>
           ${D.shifts.map((x, i) => `<tr>
@@ -203,21 +233,21 @@
           </tbody></table></div>
         ${cov.gaps || cov.over ? `<div class="banner warn">${cov.gaps ? `Hay ${Math.floor(cov.gaps / 60)} h ${cov.gaps % 60} min del día sin turno. ` : ''}${cov.over ? `Hay ${Math.floor(cov.over / 60)} h ${cov.over % 60} min en más de un turno (se toma el primero).` : ''}</div>` : '<div class="muted small">✓ Los turnos cubren las 24 horas sin traslaparse. El turno que cruza la medianoche cuenta para el día en que inicia.</div>'}
         <div class="muted small">La meta es por turno y por día. En días no laborables y festivos las capturas sí cuentan, pero sin meta.</div>
-      </div>
+      </div>` : ''}
 
       <div class="dgrid cfg2">
-        <div class="dpanel cfg"><div class="dph"><h3>Supervisores</h3><span class="muted small">${fmtN(D.users.filter((u) => u.role === 'admin' && u.active && u.status !== 'pendiente').length)} activos</span></div>
-          <div class="essp">Los supervisores son los usuarios con rol <b>Supervisor / Admin</b> (tabla Usuarios). Aparecen en la tableta al iniciar sesión para elegir al supervisor del turno.</div>
-          <table class="t mini"><thead><tr><th>No. empleado</th><th>Nombre</th><th>Contraseña</th></tr></thead><tbody>
-          ${D.users.filter((u) => u.role === 'admin' && u.active && u.status !== 'pendiente').map((u) => `<tr><td class="mono">${esc(u.emp)}</td><td>${esc(u.name)}</td><td>${u.pw ? '<span class="pill ok">asignada</span>' : '<span class="pill warn">sin asignar</span>'}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">Sin supervisores. Da rol Supervisor / Admin a quien corresponda en la tabla Usuarios.</td></tr>'}
-          </tbody></table></div>
-        <div class="dpanel cfg"><div class="dph"><h3>Días festivos</h3><span class="sp"></span>${ro ? '' : '<button class="btn sm" id="hoAdd">+ Agregar</button>'}</div>
+        ${pU ? `<div class="dpanel cfg"><div class="dph"><h3>Supervisores</h3><span class="muted small">${fmtN(D.users.filter((u) => QP.isSupRole(u.role) && u.active && u.status !== 'pendiente').length)} activos</span></div>
+          <div class="essp">Los supervisores son los usuarios con rol <b>Supervisor</b> o <b>Administrador</b> (tabla Usuarios). Aparecen en la tableta al iniciar sesión para elegir al supervisor del turno.</div>
+          <table class="t mini"><thead><tr><th>No. empleado</th><th>Nombre</th><th>Rol</th><th>Contraseña</th></tr></thead><tbody>
+          ${D.users.filter((u) => QP.isSupRole(u.role) && u.active && u.status !== 'pendiente').map((u) => `<tr><td class="mono">${esc(u.emp)}</td><td>${esc(u.name)}</td><td>${esc(ROLE_N[u.role] || u.role)}</td><td>${u.pw ? '<span class="pill ok">asignada</span>' : '<span class="pill warn">sin asignar</span>'}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Sin supervisores. Da rol Supervisor a quien corresponda en la tabla Usuarios.</td></tr>'}
+          </tbody></table></div>` : ''}
+        ${pT ? `<div class="dpanel cfg"><div class="dph"><h3>Días festivos</h3><span class="sp"></span>${ro ? '' : '<button class="btn sm" id="hoAdd">+ Agregar</button>'}</div>
           <table class="t mini"><thead><tr><th>Fecha</th><th>Descripción</th><th></th></tr></thead><tbody>
           ${D.holidays.map((h, i) => `<tr><td><input class="input" type="date" data-ho="${i}" data-k="d" value="${esc(h.d)}" ${dis}></td><td><input class="input" data-ho="${i}" data-k="n" value="${esc(h.n)}" ${dis}></td><td>${ro ? '' : `<button class="btn sm" data-hodel="${i}">✕</button>`}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">Sin festivos.</td></tr>'}
-          </tbody></table></div>
+          </tbody></table></div>` : ''}
       </div>
 
-      <div class="dpanel cfg"><div class="dph"><h3>Usuarios · QORVEX y QORVEX MOBILE</h3><span class="muted small">Una sola lista para los dos programas · la contraseña se guarda cifrada</span><span class="sp"></span>${D.users.some((u) => u.status === 'pendiente') ? `<span class="pill warn">${D.users.filter((u) => u.status === 'pendiente').length} solicitud(es) de registro</span>` : ''}${ro ? '' : '<button class="btn sm" id="usAdd">+ Agregar usuario</button>'}</div>
+      ${pU ? `<div class="dpanel cfg"><div class="dph"><h3>Usuarios · QORVEX y QORVEX MOBILE</h3><span class="muted small">Una sola lista para los dos programas · la contraseña se guarda cifrada</span><span class="sp"></span>${D.users.some((u) => u.status === 'pendiente') ? `<span class="pill warn">${D.users.filter((u) => u.status === 'pendiente').length} solicitud(es) de registro</span>` : ''}${ro ? '' : '<button class="btn sm" id="usAdd">+ Agregar usuario</button>'}</div>
         <table class="t mini"><thead><tr><th>No. empleado</th><th>Nombre</th><th>Rol</th><th>Estado</th><th>Contraseña</th><th>Pedir cambio</th><th>Activo</th><th></th></tr></thead><tbody>
         ${D.users.map((u, i) => { const mst = META.master && u.emp === META.master.emp, dm = mst ? 'disabled' : dis; return `<tr class="${u.status === 'pendiente' ? 'pend-row' : ''}"><td><input class="input" data-us="${i}" data-k="emp" value="${esc(u.emp)}" ${dm}></td><td><input class="input" data-us="${i}" data-k="name" value="${esc(u.name)}" ${dis}>${mst ? '<span class="pill ok" title="Primer Supervisor / Admin de la carpeta">👑 Admin master</span>' : ''}</td>
           <td><select class="input" data-us="${i}" data-k="role" ${dm}>${Object.entries(ROLE_N).map(([k, t]) => `<option value="${k}" ${u.role === k ? 'selected' : ''}>${t}</option>`).join('')}</select></td>
@@ -226,9 +256,9 @@
           <td><input type="checkbox" data-us="${i}" data-k="must" ${u.must ? 'checked' : ''} ${dm}></td>
           <td><input type="checkbox" data-us="${i}" data-k="active" ${u.active ? 'checked' : ''} ${dm}></td><td>${ro || mst ? '' : `<button class="btn sm" data-usdel="${i}" title="${u.status === 'pendiente' ? 'Rechazar solicitud' : 'Quitar usuario'}">✕</button>`}</td></tr>`; }).join('')}
         </tbody></table>
-        <div class="muted small">Supervisor / Admin: todo, y aparece en la lista de supervisores de la tableta. Capturista: trabaja en QORVEX y QORVEX MOBILE, sin CONFIGURACIÓN ni usuarios. Validador: captura y exporta en QORVEX MOBILE; no entra a QORVEX. Quien se registra queda <b>Pendiente</b> hasta que lo apruebes (y guardes la configuración).</div></div>
+        <div class="muted small">Administrador y Supervisor: aparecen en la lista de supervisores de la tableta. Capturista: trabaja en QORVEX y QORVEX MOBILE. Validador: captura y exporta en QORVEX MOBILE; no entra a QORVEX. Lo que cada rol puede configurar (turnos, carpeta, ver o editar la captura de todos…) lo decide el 👑 Admin master en <b>Permisos por rol</b>, sin cambiar el puesto. Quien se registra queda <b>Pendiente</b> hasta que lo apruebes (y guardes la configuración).</div></div>` : ''}
 
-      <div class="dgrid cfg2">
+      ${pC ? `<div class="dgrid cfg2">
         <div class="dpanel cfg"><div class="dph"><h3>Fondo del inicio de sesión</h3><span class="muted small">Con marca CH</span></div>
           <div class="walls">${[1, 2].map((n) => `<label class="wall ${D.brand.wall === n ? 'on' : ''}"><input type="radio" name="wall" value="${n}" ${D.brand.wall === n ? 'checked' : ''} ${dis}><img src="img/fondo-login-${n}.jpg" alt="Fondo ${n}"><span>Fondo ${n}</span></label>`).join('')}</div></div>
         <div class="dpanel cfg"><div class="dph"><h3>Logos de la empresa</h3><span class="muted small">Se imprimen en reportes · máximo 3</span><span class="sp"></span>${ro || D.brand.logos.length >= 3 ? '' : '<label class="btn sm">+ Cargar logo<input type="file" id="lgUp" accept="image/png,image/jpeg,image/svg+xml" hidden></label>'}</div>
@@ -238,22 +268,22 @@
       <div class="dpanel cfg"><div class="dph"><h3>Etiquetas 6 × 4</h3><span class="muted small">Componentes, prefijos y líneas · QORVEX y QORVEX MOBILE</span><span class="sp"></span>
           <label class="lbchk"><input type="checkbox" id="lbLogo" ${D.labels.logo ? 'checked' : ''} ${dis}> Logo QORVEX en la etiqueta</label></div>
         <div class="dgrid cfg2">
-          <div><table class="t mini"><thead><tr><th>Componente</th><th>Prefijo</th><th title="Prefijo de las etiquetas de Devolución">Devolución</th><th>Activo</th><th></th></tr></thead><tbody>
-            ${D.labels.comps.map((c, i) => `<tr><td><input class="input" data-lc="${i}" data-k="n" value="${esc(c.n)}" maxlength="40" ${dis}></td><td><input class="input" data-lc="${i}" data-k="p" value="${esc(c.p)}" maxlength="4" style="text-transform:uppercase;width:80px" ${dis}></td><td><input class="input" data-lc="${i}" data-k="pd" value="${esc(c.pd || '')}" maxlength="4" style="text-transform:uppercase;width:80px" ${dis}></td>
-              <td><input type="checkbox" data-lc="${i}" data-k="a" ${c.a ? 'checked' : ''} ${dis}></td><td>${ro ? '' : `<button class="btn sm" data-lcdel="${i}">✕</button>`}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Sin componentes.</td></tr>'}
+          <div><table class="t mini"><thead><tr><th>Componente</th><th>Prefijo</th><th title="Prefijo de las etiquetas de Devolución">Devolución</th><th title="Estándar de empaque: piezas (jobs) que caben en un contenedor. QORVEX MOBILE avisa si el contenedor viene completo de una CIA o mezclado.">Std pack</th><th>Activo</th><th></th></tr></thead><tbody>
+            ${D.labels.comps.map((c, i) => `<tr><td><input class="input" data-lc="${i}" data-k="n" value="${esc(c.n)}" maxlength="40" ${dis}></td><td><input class="input" data-lc="${i}" data-k="p" value="${esc(c.p)}" maxlength="3" style="text-transform:uppercase;width:80px" ${dis}></td><td><input class="input" data-lc="${i}" data-k="pd" value="${esc(c.pd || '')}" maxlength="3" style="text-transform:uppercase;width:80px" ${dis}></td>
+              <td><input class="input" type="number" min="0" max="999" data-lc="${i}" data-k="sp" value="${c.sp || ''}" placeholder="—" style="width:76px" ${dis}></td><td><input type="checkbox" data-lc="${i}" data-k="a" ${c.a ? 'checked' : ''} ${dis}></td><td>${ro ? '' : `<button class="btn sm" data-lcdel="${i}">✕</button>`}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">Sin componentes.</td></tr>'}
           </tbody></table>${ro ? '' : '<button class="btn sm" id="lcAdd">+ Componente</button>'}</div>
           <div><table class="t mini"><thead><tr><th>Línea</th><th>Activa</th><th></th></tr></thead><tbody>
             ${D.labels.lines.map((l, i) => `<tr><td><input class="input" data-ll="${i}" data-k="l" value="${esc(l.l)}" maxlength="10" ${dis}></td><td><input type="checkbox" data-ll="${i}" data-k="a" ${l.a ? 'checked' : ''} ${dis}></td><td>${ro ? '' : `<button class="btn sm" data-lldel="${i}">✕</button>`}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">Sin líneas.</td></tr>'}
           </tbody></table>${ro ? '' : '<button class="btn sm" id="llAdd">+ Línea</button>'}</div>
         </div>
-        <div class="muted small">El prefijo (1 a 4 letras) es el inicio del ID: AA001, AA002… Al llegar a 999 pasa solo al siguiente (AB). Si cambias un prefijo, los consecutivos que ya existen siguen con el suyo. Desactivar oculta el componente o la línea al generar, sin borrar el historial.</div></div>
+        <div class="muted small">El prefijo (3 letras) es el inicio del ID: AAA0001, AAA0002… Al llegar a 9999 pasa solo al siguiente (AAB). Los prefijos de 2 letras de versiones anteriores se convierten solos (AA → AAA) y empiezan su serie en 0001. Si cambias un prefijo, los consecutivos que ya existen siguen con el suyo. Desactivar oculta el componente o la línea al generar, sin borrar el historial.</div></div>
 
       <div class="dpanel cfg"><div class="dph"><h3>External Sequence Status</h3><span class="muted small">Reporte de gerencia: rate, CIAs y horario</span></div>
         <div class="dgrid cfg2">
           <div>
             <div class="frow"><label class="lbl">Rate (unidades por día)</label><input class="input" id="rpRate" type="number" min="1" value="${D.report.rate}" style="width:120px" ${dis}></div>
-            <table class="t mini" style="margin-top:10px"><thead><tr><th>Nombre</th><th>Cia</th><th></th></tr></thead><tbody>
-              ${D.report.cias.map((c, i) => `<tr><td><input class="input" data-rc="${i}" data-k="n" value="${esc(c.n)}" maxlength="20" ${dis}></td><td><input class="input" data-rc="${i}" data-k="c" value="${esc(c.c)}" maxlength="6" style="width:90px" ${dis}></td><td>${ro ? '' : `<button class="btn sm" data-rcdel="${i}">✕</button>`}</td></tr>`).join('')}
+            <table class="t mini" style="margin-top:10px"><thead><tr><th>Nombre</th><th>Cia</th><th title="Color del aviso en QORVEX MOBILE (solo Supervisor / Admin)">Color</th><th></th></tr></thead><tbody>
+              ${D.report.cias.map((c, i) => `<tr><td><input class="input" data-rc="${i}" data-k="n" value="${esc(c.n)}" maxlength="20" ${dis}></td><td><input class="input" data-rc="${i}" data-k="c" value="${esc(c.c)}" maxlength="6" style="width:90px" ${dis}></td><td><input type="color" data-rc="${i}" data-k="k" value="${esc(c.k || '#2563EB')}" style="width:46px;height:32px;padding:2px;cursor:pointer" ${ro ? 'disabled title="Modo consulta"' : 'title="Color del aviso en QORVEX MOBILE"'}></td><td>${ro ? '' : `<button class="btn sm" data-rcdel="${i}">✕</button>`}</td></tr>`).join('')}
             </tbody></table>${ro ? '' : '<button class="btn sm" id="rcAdd">+ Cia</button>'}
           </div>
           <div>
@@ -264,12 +294,12 @@
               <input class="input" id="rpDays" type="number" min="1" max="30" value="${D.report.coverDays}" style="width:80px" ${D.report.cover === 'days' ? '' : 'hidden'} ${dis}></div>
             <div class="muted small" style="margin-top:8px">Se genera solo mientras QORVEX esté abierto en alguna PC. Si estaba cerrado a la hora programada, se genera al abrirlo ese mismo día.</div>
           </div>
-        </div></div>
+        </div></div>` : ''}
 
-      <div class="dpanel cfg"><div class="dph"><h3>Acerca de QORVEX</h3><span class="muted small">Versión 13.06.01</span></div>
+      <div class="dpanel cfg"><div class="dph"><h3>Acerca de QORVEX</h3><span class="muted small">Versión 14.0.1</span></div>
         <div class="about"><img src="img/icono-ch-180.png" alt="CH Industrial Solutions"><div><b>Desarrollado por CH Industrial Solutions</b><br>Titular: Ing. Carlos Alberto Hernández Hernández<br>charliealberth290116@outlook.es · 8115377033 · General Escobedo, Nuevo León, México</div></div></div>
 
-      <div class="dpanel cfg"><div class="dph"><h3>Seguridad</h3><span class="muted small">Admin master · sello de la configuración · contraseñas · sesiones</span></div>
+      ${pC ? `<div class="dpanel cfg"><div class="dph"><h3>Seguridad</h3><span class="muted small">Admin master · sello de la configuración · contraseñas · sesiones</span></div>
         <div class="dgrid cfg2 secg">
           <div><b>👑 Admin master</b>
             <div class="essp">${META.master ? `<b>${esc(META.master.emp)} · ${esc(META.master.name)}</b>. Es el primer Supervisor / Admin de la carpeta: su contraseña cifrada está en Data Base\\Seguridad. Nadie más puede quitarle el rol ni cambiar su contraseña; solo él mismo.` : 'Aún no hay Admin master: el primer Supervisor / Admin que entre lo será.'}</div></div>
@@ -281,23 +311,30 @@
         <label class="lbl">QORVEX MOBILE: cerrar la sesión de la tableta tras <input class="input num" type="number" min="0" max="240" step="5" id="idleM" value="${D.mobile.idleMin}" ${dis}> minutos sin uso <span class="muted small">(0 = nunca; si hay lecturas sin SUBMIT, avisa y no las pierde)</span></label></div>
 
       <div class="dpanel cfg"><div class="dph"><h3>Motor</h3></div>
-        <label class="lbl">Cerrar el modo Editor tras <input class="input num" type="number" min="5" step="5" id="idle" value="${D.motor.idleMin}" ${dis}> minutos sin movimiento</label></div>`;
+        <label class="lbl">Cerrar el modo Editor tras <input class="input num" type="number" min="5" step="5" id="idle" value="${D.motor.idleMin}" ${dis}> minutos sin movimiento</label></div>` : ''}`;
+    if ($('#cfDir', m)) $('#cfDir', m).onclick = async () => {
+      if (!App.auth.can('carpeta')) return;
+      if (!(await App.confirmBox('Cambiar carpeta de trabajo', `<p>Vas a dejar la carpeta <b>${esc(App.S.dir.name)}</b> y elegir otra.</p><p class="muted">Los cambios sin guardar se revisan antes.</p>`, 'Elegir otra carpeta', 'danger'))) return;
+      if (await App.ui.guardDirty()) App.connect(false);
+    };
     if (ro) return;
     const redraw = () => render(m);
+    const $o = (s) => $(s, m) || {}; // secciones que el rol no ve no existen en la pantalla
+    if (mst) $$('[data-qxp]', m).forEach((i) => (i.onchange = () => { D.perms = QP.read(m, D.perms); }));
     const upd = () => { const e = $('#cfDirty', m); if (e) e.innerHTML = JSON.stringify(D) !== JSON.stringify(CFG) ? '<span class="pill warn">Cambios sin guardar · presiona Guardar configuración</span>' : ''; };
     upd(); m.onchange = () => setTimeout(upd, 0);
     $$('[data-sh][data-k]', m).forEach((i) => (i.onchange = () => { D.shifts[+i.dataset.sh][i.dataset.k] = i.value; redraw(); }));
     $$('[data-sh][data-day]', m).forEach((i) => (i.onchange = () => { const x = D.shifts[+i.dataset.sh], d = +i.dataset.day; x.days = i.checked ? [...new Set([...x.days, d])] : x.days.filter((n) => n !== d); redraw(); }));
     $$('[data-sh][data-g]', m).forEach((i) => (i.onchange = () => { const [ty, u] = i.dataset.g.split('.'); D.shifts[+i.dataset.sh].goals[ty][u] = Math.max(0, parseInt(i.value, 10) || 0); }));
     $$('[data-shdel]', m).forEach((b) => (b.onclick = () => { D.shifts.splice(+b.dataset.shdel, 1); redraw(); }));
-    $('#shAdd').onclick = () => { D.shifts.push({ n: `Turno ${D.shifts.length + 1}`, s: '00:00', e: '00:00', days: [1, 2, 3, 4, 5], goals: goal0() }); redraw(); };
+    $o('#shAdd').onclick = () => { D.shifts.push({ n: `Turno ${D.shifts.length + 1}`, s: '00:00', e: '00:00', days: [1, 2, 3, 4, 5], goals: goal0() }); redraw(); };
     const bindList = (key, arr) => {
       $$(`[data-${key}][data-k]`, m).forEach((i) => (i.onchange = () => { const o = arr()[+i.dataset[key]], k = i.dataset.k; o[k] = i.type === 'checkbox' ? i.checked : k === 'emp' ? i.value.trim().toUpperCase() : i.value; }));
       $$(`[data-${key}del]`, m).forEach((b) => (b.onclick = () => { arr().splice(+b.dataset[`${key}del`], 1); redraw(); }));
     };
     bindList('ho', () => D.holidays); bindList('us', () => D.users);
-    $('#hoAdd').onclick = () => { D.holidays.push({ d: '', n: '' }); redraw(); };
-    $('#usAdd').onclick = () => { D.users.push({ emp: '', name: '', role: 'validador', pw: '', pwAt: 0, must: true, active: true, status: 'activo', created: Date.now(), by: '' }); redraw(); };
+    $o('#hoAdd').onclick = () => { D.holidays.push({ d: '', n: '' }); redraw(); };
+    $o('#usAdd').onclick = () => { D.users.push({ emp: '', name: '', role: 'validador', pw: '', pwAt: 0, must: true, active: true, status: 'activo', created: Date.now(), by: '' }); redraw(); };
     $$('[data-usok]', m).forEach((b) => (b.onclick = () => { D.users[+b.dataset.usok].status = 'activo'; redraw(); toast('Aprobado · presiona Guardar configuración', 'ok'); }));
     $$('input[name=wall]', m).forEach((r) => (r.onchange = () => { D.brand.wall = +r.value; redraw(); }));
     $$('[data-lgdel]', m).forEach((b) => (b.onclick = () => { D.brand.logos.splice(+b.dataset.lgdel, 1); redraw(); }));
@@ -312,45 +349,54 @@
       if (META.master && u.emp === META.master.emp) { if (!isMaster()) return toast('Solo el Admin master cambia su contraseña.', 'warn'); u.must = false; await SEC().writeMaster(App.S.dir, { ...META.master, pw: u.pw }); META.master = await SEC().readMaster(App.S.dir); }
       toast('Contraseña asignada · se aplica al guardar la configuración', 'ok'); redraw();
     }));
-    $('#lbLogo').onchange = (e) => { D.labels.logo = e.target.checked; };
-    $$('[data-lc][data-k]', m).forEach((i) => (i.onchange = () => { const o = D.labels.comps[+i.dataset.lc], k = i.dataset.k; o[k] = k === 'a' ? i.checked : k === 'p' || k === 'pd' ? i.value.trim().toUpperCase() : i.value; }));
+    $o('#lbLogo').onchange = (e) => { D.labels.logo = e.target.checked; };
+    $$('[data-lc][data-k]', m).forEach((i) => (i.onchange = () => { const o = D.labels.comps[+i.dataset.lc], k = i.dataset.k; o[k] = k === 'a' ? i.checked : k === 'sp' ? Math.max(0, Math.min(999, parseInt(i.value, 10) || 0)) : k === 'p' || k === 'pd' ? i.value.trim().toUpperCase() : i.value; }));
     $$('[data-ll][data-k]', m).forEach((i) => (i.onchange = () => { const o = D.labels.lines[+i.dataset.ll]; o[i.dataset.k] = i.dataset.k === 'a' ? i.checked : i.value.trim(); }));
     $$('[data-lcdel]', m).forEach((b) => (b.onclick = () => { D.labels.comps.splice(+b.dataset.lcdel, 1); redraw(); }));
     $$('[data-lldel]', m).forEach((b) => (b.onclick = () => { D.labels.lines.splice(+b.dataset.lldel, 1); redraw(); }));
-    $('#lcAdd').onclick = () => { D.labels.comps.push({ n: '', p: '', pd: '', a: true }); redraw(); };
-    $('#llAdd').onclick = () => { D.labels.lines.push({ l: '', a: true }); redraw(); };
-    $('#rpRate').onchange = (e) => { D.report.rate = Math.max(1, Number(e.target.value) || 279); };
+    $o('#lcAdd').onclick = () => { D.labels.comps.push({ n: '', p: '', pd: '', a: true }); redraw(); };
+    $o('#llAdd').onclick = () => { D.labels.lines.push({ l: '', a: true }); redraw(); };
+    $o('#rpRate').onchange = (e) => { D.report.rate = Math.max(1, Number(e.target.value) || 279); };
     $$('[data-rc][data-k]', m).forEach((i) => (i.onchange = () => { D.report.cias[+i.dataset.rc][i.dataset.k] = i.value.trim(); }));
     $$('[data-rcdel]', m).forEach((b) => (b.onclick = () => { D.report.cias.splice(+b.dataset.rcdel, 1); redraw(); }));
-    if ($('#rcAdd')) $('#rcAdd').onclick = () => { D.report.cias.push({ n: '', c: '' }); redraw(); };
-    $('#rpOn').onchange = (e) => { D.report.on = e.target.checked; };
+    if ($('#rcAdd')) $('#rcAdd').onclick = () => { D.report.cias.push({ n: '', c: '', k: '' }); ciaColors(D.report.cias); redraw(); };
+    $o('#rpOn').onchange = (e) => { D.report.on = e.target.checked; };
     $$('[data-rd]', m).forEach((i) => (i.onchange = () => { const d = +i.dataset.rd; D.report.days = i.checked ? [...new Set([...D.report.days, d])].sort() : D.report.days.filter((x) => x !== d); }));
-    $('#rpTimes').onchange = (e) => { D.report.times = normReport({ times: e.target.value.split(/[,;\s]+/) }).times; e.target.value = D.report.times.join(', '); };
-    $('#rpCover').onchange = (e) => { D.report.cover = e.target.value; $('#rpDays').hidden = e.target.value !== 'days'; };
-    $('#rpDays').onchange = (e) => { D.report.coverDays = Math.max(1, Math.min(30, Number(e.target.value) || 3)); };
-    $('#idle').onchange = (e) => { D.motor.idleMin = Math.max(5, parseInt(e.target.value, 10) || 30); };
-    $('#idleM').onchange = (e) => { D.mobile.idleMin = Math.max(0, Math.min(240, parseInt(e.target.value, 10) || 0)); };
+    $o('#rpTimes').onchange = (e) => { D.report.times = normReport({ times: e.target.value.split(/[,;\s]+/) }).times; e.target.value = D.report.times.join(', '); };
+    $o('#rpCover').onchange = (e) => { D.report.cover = e.target.value; $('#rpDays').hidden = e.target.value !== 'days'; };
+    $o('#rpDays').onchange = (e) => { D.report.coverDays = Math.max(1, Math.min(30, Number(e.target.value) || 3)); };
+    $o('#idle').onchange = (e) => { D.motor.idleMin = Math.max(5, parseInt(e.target.value, 10) || 30); };
+    $o('#idleM').onchange = (e) => { D.mobile.idleMin = Math.max(0, Math.min(240, parseInt(e.target.value, 10) || 0)); };
     $('#cfReset').onclick = () => { D = null; redraw(); };
+    /** Solo se guardan las secciones que el rol puede cambiar; lo demás queda como estaba */
+    const merge = () => {
+      const n = JSON.parse(JSON.stringify(CFG));
+      if (pT) { n.shifts = D.shifts; n.holidays = D.holidays; }
+      if (pU) n.users = D.users;
+      if (pC) Object.assign(n, { brand: D.brand, labels: D.labels, report: D.report, motor: D.motor, mobile: D.mobile });
+      if (mst) n.perms = D.perms;
+      return n;
+    };
     $('#cfSave').onclick = async () => {
       const err = [];
-      D.shifts.forEach((x) => { x.n = String(x.n || '').trim(); });
-      if (D.shifts.some((x) => !x.n)) err.push('Cada turno necesita nombre.');
-      if (new Set(D.shifts.map((x) => x.n.toLowerCase())).size !== D.shifts.length) err.push('Hay turnos con el mismo nombre.');
-      if (D.shifts.some((x) => !/^\d{2}:\d{2}$/.test(x.s) || !/^\d{2}:\d{2}$/.test(x.e))) err.push('Revisa las horas de inicio y fin.');
+      if (pT) D.shifts.forEach((x) => { x.n = String(x.n || '').trim(); });
+      if (pT) if (D.shifts.some((x) => !x.n)) err.push('Cada turno necesita nombre.');
+      if (pT) if (new Set(D.shifts.map((x) => x.n.toLowerCase())).size !== D.shifts.length) err.push('Hay turnos con el mismo nombre.');
+      if (pT) if (D.shifts.some((x) => !/^\d{2}:\d{2}$/.test(x.s) || !/^\d{2}:\d{2}$/.test(x.e))) err.push('Revisa las horas de inicio y fin.');
       const dupe = (a) => a.length !== new Set(a).size;
-      if (D.users.some((u) => u.emp === 'ADMIN')) err.push('ADMIN es un nombre reservado.');
-      if (D.users.some((u) => !u.emp || !u.name)) err.push('Cada usuario necesita No. de empleado y nombre.');
-      if (dupe(D.users.map((u) => u.emp))) err.push('Hay usuarios con el mismo No. de empleado.');
-      if (D.holidays.some((h) => !/^\d{4}-\d{2}-\d{2}$/.test(h.d))) err.push('Cada festivo necesita fecha.');
-      if (D.labels.comps.some((c) => !String(c.n).trim() || !/^[A-Z]{1,4}$/.test(c.p))) err.push('Etiquetas: cada componente necesita nombre y un prefijo de 1 a 4 letras.');
-      if (D.labels.comps.some((c) => !/^[A-Z]{1,4}$/.test(c.pd || ''))) err.push('Etiquetas: cada componente necesita prefijo de Devolución (1 a 4 letras).');
-      if (dupe(D.labels.comps.map((c) => String(c.n).trim().toLowerCase())) || dupe(D.labels.comps.flatMap((c) => [c.p, c.pd]))) err.push('Etiquetas: hay componentes o prefijos repetidos (incluye los de Devolución).');
-      if (!(D.report.rate > 0)) err.push('External Sequence Status: el rate debe ser mayor a 0.');
-      if (D.report.on && D.report.times.length && !D.report.days.length) err.push('External Sequence Status: elige al menos un día de ejecución.');
-      if (D.labels.lines.some((l) => !String(l.l).trim())) err.push('Etiquetas: cada línea necesita identificador.');
-      if (dupe(D.labels.lines.map((l) => String(l.l).trim()))) err.push('Etiquetas: hay líneas repetidas.');
+      if (pU) if (D.users.some((u) => u.emp === 'ADMIN')) err.push('ADMIN es un nombre reservado.');
+      if (pU) if (D.users.some((u) => !u.emp || !u.name)) err.push('Cada usuario necesita No. de empleado y nombre.');
+      if (pU) if (dupe(D.users.map((u) => u.emp))) err.push('Hay usuarios con el mismo No. de empleado.');
+      if (pT) if (D.holidays.some((h) => !/^\d{4}-\d{2}-\d{2}$/.test(h.d))) err.push('Cada festivo necesita fecha.');
+      if (pC) if (D.labels.comps.some((c) => !String(c.n).trim() || !/^[A-Z]{3}$/.test(c.p))) err.push('Etiquetas: cada componente necesita nombre y un prefijo de 3 letras (ej. AAA).');
+      if (pC) if (D.labels.comps.some((c) => !/^[A-Z]{3}$/.test(c.pd || ''))) err.push('Etiquetas: cada componente necesita prefijo de Devolución de 3 letras (ej. RAA).');
+      if (pC) if (dupe(D.labels.comps.map((c) => String(c.n).trim().toLowerCase())) || dupe(D.labels.comps.flatMap((c) => [c.p, c.pd]))) err.push('Etiquetas: hay componentes o prefijos repetidos (incluye los de Devolución).');
+      if (pC) if (!(D.report.rate > 0)) err.push('External Sequence Status: el rate debe ser mayor a 0.');
+      if (pC) if (D.report.on && D.report.times.length && !D.report.days.length) err.push('External Sequence Status: elige al menos un día de ejecución.');
+      if (pC) if (D.labels.lines.some((l) => !String(l.l).trim())) err.push('Etiquetas: cada línea necesita identificador.');
+      if (pC) if (dupe(D.labels.lines.map((l) => String(l.l).trim()))) err.push('Etiquetas: hay líneas repetidas.');
       if (err.length) return App.modal({ title: 'Revisa la configuración', body: `<ul class="errs">${err.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>` });
-      try { await App.busy('Guardando configuración…', () => save(D)); D = null; toast('Configuración guardada. Las tabletas la toman al conectarse.', 'ok', 5000); if (App.S.result) App.ui.render(); else redraw(); }
+      try { await App.busy('Guardando configuración…', () => save(merge())); D = null; toast('Configuración guardada. Las tabletas la toman al conectarse.', 'ok', 5000); if (App.S.result) App.ui.render(); else redraw(); }
       catch (e) { toast(e.message, 'err', 7000); }
     };
   }

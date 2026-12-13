@@ -82,19 +82,17 @@
           <td><span>Hoja</span><b>${pi + 1} de ${pages.length}</b></td>
         </tr></table>
         <table class="ptab">
-          <colgroup><col style="width:3.5%"><col style="width:10.5%"><col style="width:11.5%"><col style="width:5%"><col style="width:8%"><col style="width:9.5%"><col style="width:11%"><col style="width:10.5%"><col style="width:13.5%"><col style="width:8.5%"><col style="width:8.5%"></colgroup>
-          <thead><tr><th>#</th><th>AOR</th><th>JOB</th><th>LS</th><th>CIA</th><th>Componente</th><th>ID-${esc(b.comp.t)}<small>inventario</small></th><th>Sec-${esc(b.comp.t)}</th><th>Contenedor / Rack</th><th>Separado</th><th>Escaneado</th></tr></thead>
+          <colgroup><col style="width:4.5%"><col style="width:11%"><col style="width:13%"><col style="width:6.5%"><col style="width:16%"><col style="width:14%"><col style="width:24%"><col style="width:11%"></colgroup>
+          <thead><tr><th>#</th><th>AOR</th><th>JOB</th><th>LS</th><th>ID-${esc(b.comp.t)}<small>inventario</small></th><th>Sec-${esc(b.comp.t)}</th><th>Contenedor / Rack</th><th>Segregado</th></tr></thead>
           <tbody>${pg.map((r, ri) => `<tr class="${r.sin ? 'sin' : ''}">
             <td class="n">${pi * PER_PAGE + ri + 1}</td>
             <td>${esc(show(r.x.base.aor))}</td>
             <td class="j">${esc(show(r.x.base.job))}${r.pc ? ` <em>${r.pc}</em>` : ''}</td>
             <td>${esc(show(r.x.base.ls))}</td>
-            <td class="sm">${esc(show(r.x.base.cia))}</td>
-            <td class="sm">${esc(b.comp.t)}</td>
             <td class="${r.sin ? 'si' : ''}">${r.sin ? 'SIN<br>INVENTARIO' : esc(show(r.id))}</td>
             <td class="${isCont(r.sec) ? 'sq' : ''}">${secTxt(r)}</td>
             <td class="w"></td>
-            <td class="c">${box}</td><td class="c">${box}</td></tr>`).join('')}</tbody>
+            <td class="c">${box}</td></tr>`).join('')}</tbody>
         </table>
         <footer class="pfoot">
           <div><span>Separó</span><i></i></div><div><span>Escaneó</span><i></i></div><div><span>Supervisor</span><i></i></div>
