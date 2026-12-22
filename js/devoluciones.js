@@ -19,17 +19,15 @@
 
   /** Lee todos los TXT de un prefijo (Devolucion_ o Entrega_) y aplica los movimientos */
   async function readKind(dir, re, tipo) {
-    const files = [];
-    for await (const [name, h] of dir.entries()) { const m = h.kind === 'file' && name.match(re); if (m) files.push({ name, h, dev: m[1].toUpperCase(), ym: `${m[2]}-${m[3]}` }); }
-    files.sort((a, b) => a.ym.localeCompare(b.ym));
+    // V 14.5: carpeta Returns / Delivery (más la raíz anterior y las copias en conflicto de OneDrive)
+    const QF = window.QXfiles, files = await QF.listKind(dir, tipo === 'ent' ? 'Entrega' : 'Devolucion');
     const fold = new Map();
-    for (const f of files) {
-      const raw = await App.txt.readText(f.h);
-      const P = App.txt.parse(raw.text);
-      P.rows.forEach((row) => {
-        const o = App.txt.objOf(P.head, row), id = String(o.id || '').trim(); if (!id) return;
-        const k = `${f.dev}|${id}`;
-        if (App.normTxt(o.movimiento) === 'baja') fold.delete(k); else { fold.delete(k); fold.set(k, { o, dev: f.dev }); }
+    for (const [dev, list] of QF.byOwner(files)) {
+      const G = await QF.readGroup(list); // sin líneas repetidas ni cortadas
+      G.items.forEach(({ head, row }) => {
+        const o = App.txt.objOf(head, row), id = String(o.id || '').trim(); if (!id) return;
+        const k = `${dev}|${id}`;
+        if (App.normTxt(o.movimiento) === 'baja') fold.delete(k); else { fold.delete(k); fold.set(k, { o, dev }); }
       });
     }
     const recs = [...fold.values()].map(({ o, dev }) => ({

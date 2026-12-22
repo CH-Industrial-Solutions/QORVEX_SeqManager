@@ -1,9 +1,11 @@
 /*! QORVEX · © 2026 CH Industrial Solutions · Ing. Carlos Alberto Hernández Hernández · Todos los derechos reservados. Software propietario: prohibida su copia, modificación o distribución sin autorización por escrito. Ver LEGAL.md y LICENSE.txt. */
 /* =====================================================================
    capturas.js — Validación y Secuencia desde los TXT de la carpeta
-   - Cada equipo escribe sus propios archivos, uno por mes:
-       Validacion_TAB1_2026-11.txt, Secuencia_TAB2_2026-12.txt, …
-       Validacion_MOTOR_2026-11.txt  (lo que el Motor integra)
+   - V 14.5: cada USUARIO escribe sus propios archivos, uno por mes, en la
+     carpeta de su tipo (ver qxfiles.js):
+       Validation\Validacion_25164_2026-12.txt, Sequence\Secuencia_25164_2026-12.txt
+       Validation\Validacion_MOTOR_2026-12.txt  (lo que el Motor integra)
+     Los de versiones anteriores (TAB1, TAB2… en la raíz) se siguen leyendo.
    - Cada línea trae ID y Movimiento (Alta / Edición / Baja). Al leer se
      toma el ÚLTIMO movimiento de cada ID: una Edición reemplaza al Alta y
      una Baja lo quita. Así los archivos solo crecen y nada se reescribe.
@@ -31,40 +33,38 @@
     return d.getTime();
   }
 
-  /** Lee todos los TXT de un tipo y arma una tabla por equipo */
+  /** Lee todos los TXT de un tipo (V 14.5: carpeta Validation / Sequence, raíz anterior y copias en conflicto) y arma una tabla por usuario o equipo */
   async function loadRole(role) {
-    const S = App.S, dir = S.dir;
-    const all = await App.txt.list(dir, App.txt.CAP_RE);
-    const mine = all.filter((f) => f.name.match(App.txt.CAP_RE)[1].toLowerCase() === PRE[role].toLowerCase());
-    const byDev = new Map();
-    mine.forEach((f) => { const m = f.name.match(App.txt.CAP_RE), dev = m[2].toUpperCase(); if (!byDev.has(dev)) byDev.set(dev, []); byDev.get(dev).push({ ...f, ym: `${m[3]}-${m[4]}` }); });
+    const S = App.S, dir = S.dir, QF = window.QXfiles;
+    const byDev = QF.byOwner(await QF.listKind(dir, PRE[role]));
     if (!byDev.has(MOTOR)) byDev.set(MOTOR, []);
     const Ls = [], recs = [], files = [];
+    const FC = App.cap._fc = App.cap._fc || new Map();
     for (const [dev, list] of byDev) {
-      list.sort((a, b) => a.ym.localeCompare(b.ym));
-      const fold = new Map(); let lm = 0, size = 0, lines = 0;
-      const FC = App.cap._fc = App.cap._fc || new Map();
+      const fold = new Map(), seen = new Set(); let lm = 0, size = 0, lines = 0;
       for (const f of list) {
+        const ck = `${f.inRoot ? '' : QF.FOLDER[PRE[role]] + '/'}${f.name}`;
         let meta = null;
-        try { if (f.handle && f.handle.getFile) { const gf = await f.handle.getFile(); meta = { lm: gf.lastModified, sz: gf.size }; } } catch (e) {}
-        let ent = meta ? FC.get(f.name) : null;
+        try { const gf = await f.handle.getFile(); meta = { lm: gf.lastModified, sz: gf.size }; } catch (e) { if (QF.isNF(e)) continue; throw e; }
+        let ent = FC.get(ck);
         if (!ent || ent.lm !== meta.lm || ent.sz !== meta.sz) {
           const raw = await App.txt.readText(f.handle);
-          const P = App.txt.parse(raw.text);
+          const P = QF.parse(raw.text); // tolerante: ignora una línea cortada a medias
           const parsed = [];
           P.rows.forEach((row) => {
             const o = App.txt.objOf(P.head, row), id = String(o.id || '').trim();
-            if (id) parsed.push([id, o]);
+            if (id) parsed.push([id, o, QF.rowKey(row, P.nData)]);
           });
-          ent = { lm: raw.lastModified, sz: raw.size, n: P.rows.length, parsed };
-          FC.set(f.name, ent);
+          ent = { lm: raw.lastModified, sz: raw.size, n: P.rows.length, bad: P.bad, parsed };
+          FC.set(ck, ent);
         }
         lm = Math.max(lm, ent.lm); size += ent.sz;
-        ent.parsed.forEach(([id, o]) => {
+        ent.parsed.forEach(([id, o, k]) => {
+          if (seen.has(k)) return; seen.add(k); // la misma línea en el archivo y en su copia en conflicto
           lines++;
           if (normTxt(o.movimiento) === 'baja') fold.delete(id); else { fold.delete(id); fold.set(id, o); }
         });
-        files.push({ name: f.name, dev, ym: f.ym, lastModified: ent.lm, size: ent.sz, n: ent.n });
+        files.push({ name: f.name, dev, ym: f.ym, lastModified: ent.lm, size: ent.sz, n: ent.n, bad: ent.bad, inRoot: f.inRoot, conflict: f.conflict });
       }
       const objs = [...fold.values()];
       const aoa = [H, ...objs.map((o) => HN.map((h) => { const v = o[h] ?? ''; return h === 'id' || h === 'lote' ? num(v) : v; }))];
@@ -96,9 +96,10 @@
       const i = Hn.indexOf(h); const v = i < 0 ? '' : row.v[i];
       return v == null ? '' : h === 'fecha' && typeof v === 'number' ? App.fSerial(v) : v;
     })));
-    const name = `${PRE[role]}_${MOTOR}_${App.txt.monthTag()}.txt`;
     if (!(await App.fs.ensurePermission(App.S.dir))) throw new Error('No se autorizó la escritura en la carpeta.');
-    await App.txt.append(App.S.dir, name, H, lines);
+    // V 14.5: Validation\Validacion_MOTOR_aaaa-mm.txt · Sequence\Secuencia_MOTOR_aaaa-mm.txt
+    let name;
+    try { name = await window.QXfiles.appendKind(App.S.dir, PRE[role], MOTOR, H, lines); } catch (e) { throw new Error(App.fs.explain(e)); }
     L.dirty = false;
     return { n: lines.length, name };
   }

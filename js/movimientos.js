@@ -14,20 +14,18 @@
   async function load(dir) {
     M.recs = []; M.files = 0;
     if (!dir) return M.recs;
-    const files = [];
-    for await (const [n, h] of dir.entries()) { const m = h.kind === 'file' && n.match(RE); if (m) files.push({ n, h, ym: `${m[2]}-${m[3]}` }); }
-    files.sort((a, b) => a.ym.localeCompare(b.ym) || a.n.localeCompare(b.n));
-    for (const f of files) {
-      const L = (await (await f.h.getFile()).text()).replace(/^﻿/, '').split(/\r?\n/), head = (L.shift() || '').split('\t').map(nh);
-      const at = (c, k) => String(c[head.indexOf(k)] ?? '').trim();
-      L.forEach((l) => {
-        if (!l.trim()) return;
-        const c = l.split('\t'), [d, mo, y] = at(c, 'fecha').split('/');
+    // V 14.5: carpeta Moves (más la raíz anterior y las copias en conflicto de OneDrive)
+    const QF = window.QXfiles;
+    for (const [, list] of QF.byOwner(await QF.listKind(dir, 'Movimientos'))) {
+      const G = await QF.readGroup(list);
+      G.items.forEach(({ head: hd, row: c }) => {
+        const head = hd.map(nh), at = (cc, k) => String(cc[head.indexOf(k)] ?? '').trim();
+        const [d, mo, y] = at(c, 'fecha').split('/');
         M.recs.push({ ts: Date.parse(`${y}-${mo}-${d}T${at(c, 'hora') || '00:00:00'}`) || 0, fecha: at(c, 'fecha'), hora: at(c, 'hora'),
           src: nh(at(c, 'tipo')).startsWith('secu') ? 'seq' : 'val', comp: App.normComp(at(c, 'componente')), job: App.normKey(at(c, 'job')),
           from: at(c, 'origen').toUpperCase(), to: at(c, 'destino').toUpperCase(), who: `${at(c, 'noempleado')} ${at(c, 'nombre')}`.trim(), dev: at(c, 'equipo') });
       });
-      M.files++;
+      M.files += list.length;
     }
     M.recs.sort((a, b) => a.ts - b.ts);
     return M.recs;

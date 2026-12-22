@@ -112,7 +112,7 @@
     const S = App.S, role = p.tg.role;
     if (role === 'planes') {
       const L = S.L.planes, row = L.t.rows.find((rw) => rw.r === x.r);
-      setVal(L, row, k, v); S.planesDirty = true;
+      setVal(L, row, k, v); S.planesDirty = true; S.planesEdit = true;
     } else if (role === 'val' || role === 'seq') {
       const L = S.L[role];
       if (p.e && p.e.rows.length) {

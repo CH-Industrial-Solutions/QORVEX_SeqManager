@@ -127,7 +127,7 @@
     // V 14.4: las filas propias se editan; las de otros (y eliminar) piden «Editar la captura de todos»
     const canEdit = !!(App.auth && App.auth.canEditor && App.auth.canEditor());
     const canAll = canEdit && App.auth.can('editTodo');
-    const edOk = (r) => canAll || own(D, r), canDel = canAll;
+    const edOk = (r) => canAll || own(D, r), canDel = canAll && App.auth.can('a_del'); // V 14.9: además «Eliminar registros»
     let HROWS = [], HROW_H = 32, hRange = [-1, -1], hRaf = 0;
     const renderHWin = (force = false) => {
       const hw = $('#hw'), tb = $('#hw tbody');
@@ -164,7 +164,7 @@
         if (canEdit) {
           $('#hw').onclick = (ev) => {
             const eb = ev.target.closest('[data-hed]'); if (eb) { const r = D.rows[+eb.dataset.hed]; return edOk(r) ? editRow(m, role, D, r) : toast('Solo puedes editar tus capturas. «Editar la captura de todos» lo otorga el 👑 Admin master.', 'warn', 6000); }
-            const db = ev.target.closest('[data-hdl]'); if (db) return canDel ? delRow(m, role, D, D.rows[+db.dataset.hdl]) : toast('Sin permiso para eliminar filas', 'warn');
+            const db = ev.target.closest('[data-hdl]'); if (db) return canDel ? delRow(m, role, D, D.rows[+db.dataset.hdl]) : toast(canAll ? window.QXperm.deny('a_del') : 'Sin permiso para eliminar filas', 'warn');
           };
         }
         $('#hw').onscroll = () => { if (hRaf) return; hRaf = requestAnimationFrame(() => { hRaf = 0; renderHWin(false); }); };
@@ -300,6 +300,7 @@
   }
 
   async function exportRows(role, all = false, given = null, name = '') {
+    if (App.xlsOk && !App.xlsOk()) return; // V 14.9
     const D = data(role); if (!D) return toast('El archivo no está cargado', 'warn');
     const rows = given || (all ? D.rows : filtered(D, st(role)));
     if (!rows.length) return toast('No hay filas para exportar', 'warn');

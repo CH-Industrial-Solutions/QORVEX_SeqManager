@@ -102,15 +102,30 @@
     } catch (e) { migrated.delete(dir); console.warn('Ajustes', e); }
     return moved;
   }
-  /** Config_QORVEX.json: Ajustes primero; si no, la de la raíz (versiones anteriores) */
+  /** Config_QORVEX.json: Ajustes primero; si no, la de la raíz (versiones anteriores).
+      V 14.5: si quedó dañada (corte de luz, OneDrive a medias) se usa la copia Config_QORVEX.bak.json */
+  const BAK = 'Config_QORVEX.bak.json';
+  const jsonOk = (t) => { try { JSON.parse(t); return true; } catch (e) { return false; } };
   async function cfgRead(dir) {
     const aj = await sub(dir, AJ, false);
     const r = aj && (await readText(aj, CFG));
-    if (r) return { ...r, where: AJ };
+    if (r && jsonOk(r.text)) return { ...r, where: AJ };
+    if (aj) { const b = await readText(aj, BAK); if (b && jsonOk(b.text)) { console.warn('Config_QORVEX.json dañado: se usa la copia', BAK); return { ...b, where: AJ, fromBak: true }; } }
+    if (r) return { ...r, where: AJ }; // dañado y sin copia: que el que llama muestre el error
     const o = await readText(dir, CFG);
     return o ? { ...o, where: 'raiz' } : null;
   }
-  async function cfgWrite(dir, text) { await migrate(dir); const aj = await sub(dir, AJ, true); await writeText(aj, CFG, text); }
+  /** Escribe Config_QORVEX.json: antes guarda la versión buena en Config_QORVEX.bak.json y después comprueba lo escrito.
+      opts.base = lastModified leído: si otro equipo la cambió entretanto, error 'QXConflict' (el que llama vuelve a leer y reintenta) */
+  async function cfgWrite(dir, text, opts = {}) {
+    await migrate(dir); const aj = await sub(dir, AJ, true);
+    const cur = await readText(aj, CFG);
+    if (opts.base && cur && cur.lastModified !== opts.base) { const e = new Error('Otro equipo cambió la configuración al mismo tiempo'); e.name = 'QXConflict'; throw e; }
+    if (cur && jsonOk(cur.text)) { try { await writeText(aj, BAK, cur.text); } catch (e) { console.warn('copia de la configuración', e); } }
+    await writeText(aj, CFG, text);
+    const back = await readText(aj, CFG);
+    if (!back || back.text !== text.replace(/^﻿/, '')) throw new Error('Verificación: Config_QORVEX.json no quedó como se escribió; se conserva la copia Config_QORVEX.bak.json');
+  }
   /** Carpeta de Seguridad (Ajustes\Seguridad); para leer acepta la de la raíz de versiones anteriores */
   async function segDir(dir, create) {
     const aj = await sub(dir, AJ, !!create); const s = aj && (await sub(aj, SEG, !!create));

@@ -161,6 +161,7 @@
   const stampD = (d) => `${pad(d.getDate())}-${pad(d.getMonth() + 1)}-${d.getFullYear()}`;
   /** Guarda bytes con el explorador (o descarga si el navegador no lo permite) */
   App.saveBytes = async function (bytes, fname) {
+    if (App.xlsOk && !App.xlsOk()) return false; // V 14.9
     let handle = null;
     if (typeof window.showSaveFilePicker === 'function') {
       try { handle = await window.showSaveFilePicker({ suggestedName: fname, startIn: 'documents', types: [{ description: 'Libro de Excel', accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'] } }] }); }

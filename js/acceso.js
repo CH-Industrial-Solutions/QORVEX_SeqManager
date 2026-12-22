@@ -83,13 +83,62 @@
     stopTimers();
     M.mode = '';
     // se descarta lo que no se guardó: la sesión vuelve a empezar desde la carpeta
-    Object.assign(App.S, { L: {}, X: { val: [], seq: [] }, pulls: [], pullsDirty: false, result: null, planesDirty: false, dirty: {}, edits: [] });
+    Object.assign(App.S, { L: {}, X: { val: [], seq: [] }, pulls: [], pullsDirty: false, result: null, planesDirty: false, planesEdit: false, dirty: {}, edits: [] });
     App.corr.reset(); App.cfg.discard(); App.auth.logout();
-    $('#app').innerHTML = `<div class="nosupport closed"><h1>QORVEX se cerró</h1>
-      <p>${reason === 'idle' ? `El modo Editor se cerró después de <b>${App.cfg.get().motor.idleMin} minutos sin movimiento</b> para que otra persona pueda entrar como Editor.` : 'Saliste de QORVEX.'}</p>
-      <p class="muted">Lo que no se guardó se descartó. Los archivos de la carpeta no cambiaron.</p>
-      <button class="btn primary big" id="bBack">Volver a entrar</button></div>`;
-    $('#bBack').onclick = async () => { await App.quickStart(true); };
+    // V 14.9: como en Mobile, se regresa directo al inicio de sesión (la carpeta sigue conectada)
+    App.S.loginNote = reason === 'idle' ? `La sesión se cerró después de <b>${App.cfg.get().motor.idleMin} minutos sin movimiento</b>. Vuelve a entrar para continuar.` : '';
+    await App.quickStart(true);
+  }
+
+  /* ---------- V 14.9: cerrar sesión revisando lo que falta guardar ---------- */
+  /** Cambios sin guardar: [{ k, t, ok }] (ok = se puede guardar desde aquí) */
+  function pendientes() {
+    const S = App.S, ed = canEdit(), L = [];
+    const FN = (App.edit && App.edit.FILE_N) || { planes: 'Planes', val: 'Validación', seq: 'Secuencia', pulls: 'Pulls' };
+    if (S.planesEdit && S.L.planes) L.push({ k: 'planes', t: `${FN.planes}: ediciones sin escribir en el archivo`, ok: ed && !!S.result });
+    ['val', 'seq'].forEach((k) => { if (S.L[k] && (S.dirty[k] || App.corr.count(k))) L.push({ k, t: `${FN[k]}: ediciones o capturas integradas sin guardar`, ok: ed }); });
+    if (S.pullsDirty && S.L.pulls) L.push({ k: 'pulls', t: `${FN.pulls}: cambios sin guardar`, ok: ed });
+    const c = App.cfg.pending ? App.cfg.pending() : {};
+    if (c.cfg) L.push({ k: 'cfg', t: 'Configuración: cambios sin «Guardar configuración»', ok: ed });
+    if (c.ppu) L.push({ k: 'ppu', t: `Permisos por usuario: cambios de ${esc(c.ppu)} sin guardar`, ok: ed });
+    return L;
+  }
+  /** Guarda todo lo pendiente (archivos con copia de seguridad, configuración y permisos). true si todo quedó guardado */
+  async function guardarPendientes(L) {
+    const files = L.filter((x) => ['planes', 'val', 'seq', 'pulls'].includes(x.k)).map((x) => x.k);
+    if (files.length) {
+      const res = await App.save(files, true);
+      if (!res.length || res.some((r) => !r.ok)) return false;
+    }
+    if (L.some((x) => x.k === 'cfg') && !(await App.cfg.saveNow())) return false;
+    if (L.some((x) => x.k === 'ppu') && !(await App.cfg.ppuSave())) return false;
+    return true;
+  }
+  /** Botón Salir: si hay algo sin guardar pregunta Guardar · Salir sin guardar · Cancelar; luego va al inicio de sesión */
+  async function salir() {
+    const L = pendientes();
+    if (L.length) {
+      const all = L.every((x) => x.ok);
+      const r = await App.modal({
+        title: 'Cerrar sesión',
+        body: `<p>Tienes cambios sin guardar:</p><ul class="errs">${L.map((x) => `<li>${x.t}${x.ok ? '' : ' <span class="pill warn">no se puede guardar ahora</span>'}</li>`).join('')}</ul>
+          ${all ? '<p>¿Quieres guardarlos antes de cerrar sesión? Los archivos se guardan con copia de seguridad.</p>'
+            : `<p class="muted">${M.mode === 'editor' ? 'Planes necesita el cruce ejecutado para guardarse.' : 'Estás en modo Consulta: para guardar, primero entra como Editor con el botón «Consulta» del menú.'} Si sales ahora, esos cambios se pierden.</p>`}`,
+        buttons: [{ t: 'Cancelar', v: null }, { t: 'Salir sin guardar', cls: 'danger', v: 'no' }, ...(all ? [{ t: 'Guardar y cerrar sesión', cls: 'primary', v: 'si' }] : [])],
+      });
+      if (!r) return;
+      if (r === 'si' && !(await guardarPendientes(L))) { toast('No se cerró la sesión: revisa lo que no se pudo guardar.', 'warn', 7000); return; }
+    }
+    await leave('out');
+  }
+  /** Inactividad con cambios sin guardar: no se cierra la sesión, solo se libera el modo Editor */
+  async function aConsulta(L) {
+    await release();
+    stopTimers(); M.mode = 'consulta';
+    App.ui.render();
+    App.modal({ title: 'Modo Editor cerrado por inactividad', body: `<p>Después de <b>${App.cfg.get().motor.idleMin} minutos sin movimiento</b> pasaste a <b>modo Consulta</b> para que otra persona pueda entrar como Editor. Tu sesión sigue abierta.</p>
+      <p>Tienes cambios sin guardar:</p><ul class="errs">${L.map((x) => `<li>${x.t}</li>`).join('')}</ul>
+      <p class="muted">Para guardarlos, entra otra vez como Editor con el botón «Consulta» del menú (si nadie más lo tomó) y presiona Guardar.</p>` });
   }
 
   /* ---------- Latido e inactividad ---------- */
@@ -109,7 +158,7 @@
     }, BEAT);
     M.idleT = setInterval(() => {
       const lim = App.cfg.get().motor.idleMin * 60e3, idle = Date.now() - M.last;
-      if (idle >= lim) return leave('idle');
+      if (idle >= lim) { const L = pendientes(); return L.length ? aConsulta(L) : leave('idle'); }
       if (idle >= lim - 2 * 60e3 && !M.warned) { M.warned = true; toast('Sin movimiento: QORVEX cerrará el modo Editor en 2 minutos. Mueve el mouse o presiona una tecla para seguir.', 'warn', 15000); }
     }, 15e3);
   }
@@ -123,5 +172,5 @@
   /** Para pruebas: tiempo de inactividad simulado */
   const _idle = (ms) => { M.last = Date.now() - ms; };
 
-  App.lock = { FILE, enter, enterQuiet, leave, release, canEdit, need, who, mode, readLock, _idle, _tick: () => M.idleT };
+  App.lock = { FILE, enter, enterQuiet, leave, salir, pendientes, release, canEdit, need, who, mode, readLock, _idle, _tick: () => M.idleT };
 })(window.App);

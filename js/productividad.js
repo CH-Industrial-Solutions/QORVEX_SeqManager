@@ -155,6 +155,7 @@
   }
 
   function exportXls(list, K) {
+    if (App.xlsOk && !App.xlsOk()) return; // V 14.9
     if (!list.length && !K.SD.length) return toast('No hay datos con estos filtros', 'warn');
     const wb = XLSX.utils.book_new();
     const add = (name, aoa) => { const ws = XLSX.utils.aoa_to_sheet(aoa); ws['!cols'] = aoa[0].map((h) => ({ wch: Math.max(10, String(h).length + 3) })); aoa[0].forEach((_, c) => { const cell = ws[XLSX.utils.encode_cell({ r: 0, c })]; if (cell) cell.s = { font: { bold: true, color: { rgb: 'FFFFFF' } }, fill: { patternType: 'solid', fgColor: { rgb: '0A1A3A' } } }; }); XLSX.utils.book_append_sheet(wb, ws, name); };

@@ -78,15 +78,24 @@
 
   /* Contexto para el módulo compartido de etiquetas (js/etiquetas.js) */
   const LBLCTX = {
-    dir: () => App.S.dir, dev: () => 'MOTOR', user: () => App.auth.user(), isAdmin: () => App.auth.isAdmin(), cfg: () => App.cfg.get(),
+    dir: () => App.S.dir, dev: () => 'MOTOR', user: () => App.auth.user(), isAdmin: () => App.auth.isAdmin(), can: (k) => App.auth.can(k), cfg: () => App.cfg.get(),
     toast: (m, t, ms) => App.toast(m, t, ms), confirm: (t, h, ok) => App.confirmBox(t, h, ok || 'Aceptar', 'primary'), ui: { panel: 'dpanel', head: 'dph' },
   };
   const SIDE = { min: (() => { try { return localStorage.getItem('qx_side_min') === '1'; } catch (e) { return false; } })() };
-  function go(t) { TAB = t; render(); }
+  /** V 14.9: módulo bloqueado para este usuario (Permisos por rol + ajustes personales del Control Central) */
+  const locked = (k) => k !== "home" && !!App.auth.user() && !App.auth.can("m_" + k);
+  function go(t) { if (locked(t)) return App.toast(window.QXperm.deny("m_" + t), "warn", 5000); if (t === "config" && App.cfg.home) App.cfg.home(); TAB = t; render(); } // CONFIG abre la pantalla de carpetas
+  // Si el Administrador cambia los permisos de este usuario, el menú se actualiza solo (sin perder lo que esté escribiendo)
+  window.addEventListener("qxperm-change", () => {
+    if (!App.auth.user()) return;
+    if (locked(TAB)) { App.toast("Tus permisos cambiaron: ya no tienes " + window.QXperm.NAME["m_" + TAB] + ".", "warn", 6000); TAB = "home"; return render(); }
+    $$(".sd-it[data-t]").forEach((b) => b.classList.toggle("qx-lock", locked(b.dataset.t)));
+  });
 
   function render() {
     if (App.fs.supported() && !App.auth.user()) return App.auth.gate(); // nada se ve sin iniciar sesión
     const S = App.S, root = $('#app');
+    if (locked(TAB)) TAB = "home"; // V 14.9: si le quitaron el módulo abierto, vuelve a INICIO
     if (!App.fs.supported()) {
       root.innerHTML = `<div class="nosupport"><h1>Navegador no compatible</h1>
         <p>Esta herramienta necesita la función <b>File System Access</b> para abrir y guardar los Excel originales.</p>
@@ -98,7 +107,7 @@
     const admin = App.auth.isAdmin(), u = App.auth.user(), mode = App.lock.mode(), canEd = App.lock.canEdit();
     const ALL = Object.fromEntries([...MODS, ...SEC].map(([k, t, d]) => [k, [t, d]]));
     const dotOf = (k) => (k === 'pulls' && S.pullsDirty) || (k === 'planes' && S.planesDirty);
-    const item = (k) => { const [t, d] = ALL[k]; return `<button class="sd-it ${TAB === k ? 'on' : ''}" data-t="${k}" title="${t} · ${d}">${ICO[k] || ''}<span class="tx"><b>${t}</b><small>${d}</small></span>${dotOf(k) ? '<i class="dot">•</i>' : ''}</button>`; };
+    const item = (k) => { const [t, d] = ALL[k], lk = locked(k); return `<button class="sd-it ${TAB === k ? "on" : ""} ${lk ? "qx-lock" : ""}" data-t="${k}" title="${t} · ${lk ? "Sin permiso · " : ""}${d}">${ICO[k] || ''}<span class="tx"><b>${t}</b><small>${d}</small></span>${dotOf(k) ? '<i class="dot">•</i>' : ''}</button>`; };
     const group = (name, keys) => `<div class="sd-g">${name}</div>${keys.filter(Boolean).map(item).join('')}`;
     const [pt, pd] = ALL[TAB] || ['', ''];
     root.innerHTML = `
@@ -114,10 +123,9 @@
           <a class="sd-it" href="${App.LINKS.mobile}" data-qxapp="QORVEX_MOBILE" data-local="../QORVEX_MOBILE/index.html" rel="noopener" title="Abrir QORVEX MOBILE en su propia ventana">${ICO.mobile}<span class="tx"><b>QORVEX MOBILE ↗</b><small>Abrir en su propia ventana</small></span></a>
         </nav>
         <div class="sd-foot">
-          ${u ? `<div class="sd-user"><b>${esc(u.name)}</b><span>${App.cfg.isMaster() ? '👑 Admin master' : esc(App.auth.roleTxt(App.auth.roleNow()))}</span></div>` : ''}
           ${mode ? `<button class="sd-btn sd-mode ${canEd ? 'ed' : 'ro'}" id="bMode" title="Cambiar de modo (Editor / Consulta)">${canEd ? ICO.pen : ICO.eye}<span class="tx">${canEd ? 'Editor' : 'Consulta'}</span></button>` : ''}
           ${mode ? `<button class="sd-btn" id="bOut" title="Cerrar sesión y liberar el modo Editor">${ICO.out}<span class="tx">Cerrar sesión</span></button>` : ''}
-          <div class="sd-ver">V 14.0.1</div>
+          <div class="sd-ver">V 14.9</div>
         </div>
       </aside>
       <div class="mwrap">
@@ -125,7 +133,8 @@
           <div class="pg-t"><b>${esc(pt)}</b><small>${esc(pd)}</small></div>
           <span class="sp"></span>
           ${S.dir ? `<div class="chip" title="Carpeta de trabajo">📁 ${esc(S.dir.name)}</div>` : ''}
-          <div class="thsw" role="group" aria-label="Tema"><button type="button" data-th="dark" class="${isLight() ? '' : 'on'}">Black</button><button type="button" data-th="light" class="${isLight() ? 'on' : ''}">White</button></div>
+          ${u ? `<div class="chip qx-user" title="Usuario activo"><span class="ic" aria-hidden="true">👤</span><b>${esc(u.name)}</b><span class="rl">${App.cfg.isMaster() ? '👑 Admin master' : esc(App.auth.roleTxt(App.auth.roleNow()))}</span></div>` : ''}
+          <button type="button" class="qx-thb" data-tsw title="${document.documentElement.dataset.theme === 'light' ? 'Modo Black' : 'Modo White'}" aria-label="${document.documentElement.dataset.theme === 'light' ? 'Cambiar a modo Black' : 'Cambiar a modo White'}"><svg class="sun" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="6.2" fill="currentColor"/><g stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M16 3.5v3.2M16 25.3v3.2M3.5 16h3.2M25.3 16h3.2M7.2 7.2l2.2 2.2M22.6 22.6l2.2 2.2M7.2 24.8l2.2-2.2M22.6 9.4l2.2-2.2"/></g></svg><svg class="moon" viewBox="0 0 32 32" aria-hidden="true"><path d="M19.5 6.5a10 10 0 1 0 6 16.9A11.5 11.5 0 0 1 19.5 6.5z" fill="currentColor"/><path d="M23 7.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z" fill="currentColor"/></svg></button>
           ${S.dir ? `<button class="btn ghost qx-sync ${SYNC.on ? 'spin' : ''}" id="bSync" title="Sincronizar: leer Validación, Secuencia, Devoluciones y Entregas nuevas de la carpeta y rehacer el cruce" aria-label="Sincronizar">${ICO.sync}</button>` : ''}
           ${canEd || !mode ? `<button class="btn save ${dirty ? 'on' : ''}" id="bSave" ${App.S.L.planes && canEd ? '' : 'disabled'}>${ICO.save}<span>Guardar${dirty ? ' •' : ''}</span></button>` : ''}
         </header>
@@ -141,9 +150,9 @@
     if ($('#bSync')) $('#bSync').onclick = syncNow;
     if ($('#bLegal')) $('#bLegal').onclick = (e) => { e.preventDefault(); App.legal.open(); };
     if ($('#bMode')) $('#bMode').onclick = async () => { if (App.lock.canEdit() && (S.planesDirty || S.pullsDirty || Object.values(S.dirty || {}).some(Boolean)) && !(await App.confirmBox('Cambiar de modo', '<p>Hay cambios sin guardar. Si cambias de modo se pierden.</p>', 'Cambiar de todos modos', 'danger'))) return; await App.lock.release(); await App.lock.enter(); };
-    if ($('#bOut')) $('#bOut').onclick = async () => { if (App.lock.canEdit() && (S.planesDirty || S.pullsDirty || Object.values(S.dirty || {}).some(Boolean)) && !(await App.confirmBox('Salir', '<p>Hay cambios sin guardar. Si sales se pierden.</p>', 'Salir de todos modos', 'danger'))) return; App.lock.leave('out'); };
+    if ($('#bOut')) $('#bOut').onclick = () => App.lock.salir(); // V 14.9: pregunta Guardar · Salir sin guardar · Cancelar y vuelve al inicio de sesión
     $('#bHome').onclick = () => go('home');
-    $$('.thsw [data-th]').forEach((b) => (b.onclick = () => { setTheme(b.dataset.th); render(); })); // V 14: Black / White en la barra superior
+    $$('[data-tsw]').forEach((b) => (b.onclick = () => { setTheme(isLight() ? 'dark' : 'light'); render(); })); // V 14.5: un solo botón (sol / luna) para Black y White
     ({ home: () => App.mods.home($('#main')), files: vFiles, planes: vPlanes, dash: () => App.dash.render($('#main')),
       val: () => App.hojas.render($('#main'), 'val'), seq: () => App.hojas.render($('#main'), 'seq'), dev: () => vDevoluciones($('#main')),
       prod: () => App.prod.render($('#main')), lbl: () => window.QXLabels.render($('#main'), LBLCTX), inv: () => App.inv.render($('#main')), foleado: () => App.foleado && App.foleado.render($('#main')), rep: () => App.ess.render($('#main')), config: () => App.cfg.render($('#main')) })[TAB]();
@@ -187,8 +196,8 @@
           const devs = L ? [L, ...(S.X[r.k] || [])] : [], fl = (App.cap.files[r.k] || []);
           return `<div class="fcard ${L ? 'ok' : ''}">
           <div class="fh"><b>${r.t}</b><span class="tag w">TXT de las tabletas</span></div>
-          <div class="fi muted small">Lee todos los <b>${App.cap.PRE[r.k]}_EQUIPO_aaaa-mm.txt</b> de la carpeta. Cada tableta escribe solo los suyos; el Motor solo agrega en los de MOTOR.</div>
-          ${L ? `<div class="ftw"><table class="t mini ftab"><thead><tr><th>Equipo</th><th>Archivo</th><th>Registros</th></tr></thead><tbody>
+          <div class="fi muted small">Lee todos los <b>${window.QXfiles ? window.QXfiles.FOLDER[App.cap.PRE[r.k]] + '\\' : ''}${App.cap.PRE[r.k]}_USUARIO_aaaa-mm.txt</b> (uno por No. de empleado y mes) y los de versiones anteriores (TAB1, TAB2…). El Motor solo agrega en los de MOTOR.</div>
+          ${L ? `<div class="ftw"><table class="t mini ftab"><thead><tr><th>Usuario / equipo</th><th>Archivo</th><th>Registros</th></tr></thead><tbody>
             ${devs.filter((x) => x.dev !== App.cap.MOTOR || x.files.length || x.t.rows.length).map((x) => `<tr><td><b>${esc(x.dev)}</b></td><td class="small">${x.files.map((n) => { const f = fl.find((y) => y.name === n); return `${esc(n)}${f ? ` <span class="muted">${fmtN(f.n)} líneas</span>` : ''}`; }).join('<br>') || '<span class="muted">—</span>'}${x.files.length ? `<span class="muted">Modificado ${App.fDT(x.lastModified)}</span>` : ''}</td><td class="num">${fmtN(x.t.rows.length)}${x.dirty ? ' <span class="pill warn">+ sin guardar</span>' : ''}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">Aún no hay capturas en TXT.</td></tr>'}
           </tbody></table></div>` : '<div class="fi muted">Se leen al presionar <b>Cargar archivos</b>.</div>'}
           <div class="frow">${(S.dirty || {})[r.k] ? '<span class="pill warn">Cambios sin guardar</span>' : ''}<span class="sp"></span><button class="btn sm" data-reload="${r.k}">↻ ${L ? 'Actualizar' : 'Cargar'}</button></div>
@@ -303,8 +312,8 @@
     m.innerHTML = `
       <div class="pfix">
       <div class="ptitle"><h1>DATA <small>Cruce de información</small></h1><span class="muted">${R ? `Cruce ejecutado ${App.fDT(R.stats.ran)}${S.planesDirty ? ' · <b class="pend">sin guardar en Excel</b>' : ' · guardado'}` : 'El cruce aún no se ejecuta'}</span>
-        ${R ? `<span class="muted small entinfo" id="entInfo" title="Los IDs que aparecen en ${App.ent.NAME} (hoja Form1) se muestran como ENTREGADO. Pasa el mouse para ver la fecha.">${esc(App.ent.info())}</span>` : ''}
-        <span class="sp"></span>${R ? `<span class="muted small">Doble clic en una celda para editarla</span>${S.edits.length ? `<span class="pill warn">${fmtN(S.edits.length)} edición(es) sin guardar</span>` : ''}<button class="btn" id="bPrint">🖨 Imprimir hoja de secuencia</button><button class="btn" id="bExp">Exportar a Excel</button>` : ''}<button class="btn" id="bPlanes" title="Reconectar o seleccionar Planes">Cargar Planes</button><button class="btn primary" id="bRun">${R ? 'Volver a ejecutar' : 'Ejecutar cruce'}</button></div>
+        ${R ? `<span class="muted small entinfo" id="entInfo" title="Se muestran como ENTREGADO los IDs de ${App.ent.NAME} (opción 1, hoja Form1) y los entregados en QORVEX (opción 2, Entregar contenedores). Pasa el mouse sobre la celda para ver la fecha.">${esc(App.ent.info())}</span>` : ''}
+        <span class="sp"></span>${R ? `<span class="muted small">Doble clic en una celda para editarla</span>${S.edits.length ? `<span class="pill warn">${fmtN(S.edits.length)} edición(es) sin guardar</span>` : ''}<button class="btn" id="bPrint">🖨 Imprimir hoja de secuencia</button><button class="btn" id="bExp">Exportar a Excel</button>${App.entc && App.entc.can() ? `<button class="btn" id="bEntc" title="Opción 2 de entrega (la opción 1 sigue siendo ${App.ent.NAME}): escanea etiquetas activas y quedan como ENTREGADO">⇥ Entregar contenedores</button>` : ''}` : ''}<button class="btn" id="bPlanes" title="Reconectar o seleccionar Planes">Cargar Planes</button><button class="btn primary" id="bRun">${R ? 'Volver a ejecutar' : 'Ejecutar cruce'}</button></div>
       ${R ? `<div class="kpis" id="kpis"></div>
       <div class="filters">
         <input class="input grow" id="fq" placeholder="Buscar job, AOR o contenedor" value="${esc(PF.q)}">
@@ -326,6 +335,7 @@
     if (!R) return;
     $('#bExp').onclick = exportDialog;
     $('#bPrint').onclick = () => App.imp.open();
+    if ($('#bEntc')) $('#bEntc').onclick = () => App.entc.open(); // V 14.6: entrega por contenedor
     const all = R.rows;
     $('#kpis').innerHTML = [
       ['Filas', all.length, ''], ['Completos 6/6', all.filter((x) => x.onHand === 6).length, 'ok'],
@@ -438,6 +448,7 @@
 
   /* ===================== EXPORTAR ===================== */
   async function exportDialog() {
+    if (App.xlsOk && !App.xlsOk()) return; // V 14.9
     const S = App.S, R = S.result; if (!R) return;
     const { rows } = filteredPlanes();
     const pick = await App.modal({ title: 'Exportar a Excel', body: `
@@ -517,7 +528,7 @@
     if (fl) return `<td class="deliv entj" title="Material foleado · ${esc(fl.folio)} · ${esc(fl.fecha)} · Entrega: ${esc(fl.entrega)} · Recibe: ${esc(fl.recibe)}"><span class="qp">${esc(show(v))}</span></td>`;
     const dv = x.dev && x.dev[k];
     if (dv && !en) return `<td class="devc" title="Devolución de línea · caja ${esc(show(v))} · ${esc(dv.fecha || '')} ${esc(String(dv.hora || '').slice(0, 5))}${dv.name ? ` · ${esc(dv.name)}` : ''} · ${esc(dv.dev)}"><span class="qp">${esc(show(v))} · DEV</span></td>`;
-    if (en) return `<td class="deliv" title=""${esc(show(v))} · Entregado ${esc(en.fecha)}${en.name ? ` · ${esc(en.name)}` : ''}${en.com ? ` · ${esc(en.com)}` : ''}">${'<span class="qp">ENTREGADO</span>'}</td>`;
+    if (en) return `<td class="deliv" title="${esc(show(v))} · Entregado ${esc(en.fecha)}${en.name ? ` · ${esc(en.name)}` : ''}${en.com ? ` · ${esc(en.com)}` : ''}">${'<span class="qp">ENTREGADO</span>'}</td>`;
     const al = x.alert[k], mv = x.moved && x.moved[k];
     return `<td${mv ? ` class="mvd" title="${esc(App.mov.title(mv))}"` : ''}>${esc(show(v))}${mv ? ' <span class="mvi" aria-label="Cambio de contenedor">↪</span>' : ''}${al ? ` <span class="al" title="${esc(al)}">⚠</span>` : ''}</td>`;
   }

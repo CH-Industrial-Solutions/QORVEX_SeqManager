@@ -46,9 +46,13 @@
       } else dir = await App.fs.pickFolder();
       if (!(await QXcarpeta.alive(dir))) { S.probe = 'gone'; toast(`La carpeta «${dir.name}» ya no está disponible. Selecciona la carpeta Data Base.`, 'warn', 7000); return; }
       QXportal.show('Conectando carpeta…');
-      S.dir = dir; S.savedDir = dir; S.probe = 'ok'; await App.store.set('dir', dir);
+      const workDir = await window.QXAuth.resolveWorkDir(dir, 'motor', true);
+      S.rootDir = dir; S.dir = workDir; S.savedDir = dir; S.probe = 'ok'; await App.store.set('dir', dir);
+      // V 14.7: si hubo purga o restauración que este equipo no ha visto, se descarta la copia local de capturas (qx-respaldo.js)
+      try { await window.QXRespaldo.acomodarRaiz(dir); await window.QXRespaldo.revisarEpoca(dir, 'motor'); } catch (e) { console.warn('época', e); }
+      dir = workDir;
       await QXcarpeta.migrate(dir); // V 13.07: Config y Seguridad → Data Base\Ajustes (la copia anterior se queda)
-      Object.assign(S, { L: {}, X: { val: [], seq: [] }, xFile: { val: [], seq: [] }, xOff: { val: [], seq: [] }, pulls: [], pullsDirty: false, result: null, planesDirty: false, dirty: {}, edits: [] });
+      Object.assign(S, { L: {}, X: { val: [], seq: [] }, xFile: { val: [], seq: [] }, xOff: { val: [], seq: [] }, pulls: [], pullsDirty: false, result: null, planesDirty: false, planesEdit: false, dirty: {}, edits: [] });
       App.corr.reset();
       await refreshList();
       const mem = (await App.store.get(`roles:${dir.name}`)) || {};
@@ -76,6 +80,7 @@
       S.firstRun = !App.cfg.loaded || !(await QXcarpeta.userSeen(dir, me && me.emp));
       if (S.firstRun) await App.lock.enter(); else await App.lock.enterQuiet();
       QXcarpeta.userMark(dir, me, { equipo: 'MOTOR' });
+      window.QXRespaldo.alEntrar(S.rootDir, { programa: 'motor', usuario: me ? me.name : '', master: App.cfg.isMaster() }); // V 14.7: respaldo diario del ecosistema
       // carpeta nueva: se crea Config_QORVEX.json de cero (turnos por defecto, sin supervisores ni usuarios)
       if (!App.cfg.loaded && App.lock.canEdit()) { try { await App.cfg.save(App.cfg.get()); toast('Carpeta nueva: se creó Config_QORVEX.json. Da de alta supervisores, usuarios y metas en CONFIG.', 'ok', 7000); } catch (e) { toast(`No se pudo crear Config_QORVEX.json: ${e.message}`, 'warn', 6000); } }
       if (!stay) App.ui.go('files');
@@ -125,7 +130,7 @@
       S.pulls = t.rows.map((row) => ({ id: S.nextPullId++, job: App.xl.val(t, row, 'job'), cont: App.xl.val(t, row, 'cont'), com: App.xl.val(t, row, 'com') ?? '' }));
       S.pullsDirty = false;
     }
-    if (role === 'planes') { S.result = null; S.planesDirty = false; await migratePlanes(); }
+    if (role === 'planes') { S.result = null; S.planesDirty = false; S.planesEdit = false; await migratePlanes(); }
   }
 
   /* ---------- V 13.08: Planes en TXT con ID y huella por fila ---------- */
@@ -137,7 +142,7 @@
     if (t.rows.length !== P.rows.length) throw new Error(`${f.name}: se leyeron ${t.rows.length} filas de ${P.rows.length}.`);
     S.L.planes = { name: f.name, handle: f.handle, wb, sheet: 'Planes', t, lastModified: file.lastModified, size: file.size, ptxt: true, ids: P.ids, changes: P.changes || [], base: new Map(P.ids.map((id, i) => [id, P.hs[i]])) };
     t.rows.forEach((row, i) => { row._L = S.L.planes; row.pid = P.ids[i]; row.pchange = (P.changes && P.changes[i]) || ''; });
-    S.dirty.planes = false; S.result = null; S.planesDirty = false;
+    S.dirty.planes = false; S.result = null; S.planesDirty = false; S.planesEdit = false;
     if (P.bad) toast(`${f.name}: ${App.fmtN(P.bad)} fila(s) se editaron fuera de QORVEX (la huella no coincide). Se usan como están.`, 'warn', 9000);
   }
   /** La primera vez: el Planes en Excel se convierte a Planes_Generales.txt (el Excel queda como respaldo) */
@@ -248,6 +253,17 @@
     await QXportal.run('Cargando información…', async (step) => {
       await new Promise((r) => setTimeout(r, 30)); // deja pintar la pantalla
       await refreshList(); await App.cfg.load();
+      // V 14.5: TXT de la raíz → su carpeta (Validation, Sequence…), une copias en conflicto de OneDrive y respaldo diario
+      if (window.QXfiles && App.lock.canEdit()) {
+        step('Ordenando carpetas y respaldando…');
+        const QF = window.QXfiles, org = { at: Date.now(), moved: 0, merged: 0, lines: 0, errors: [], backup: 0, purged: 0 };
+        try { Object.assign(org, await QF.organize(S.dir, (m) => step(m))); } catch (e) { org.errors.push(e.message || String(e)); }
+        try { org.backup = await QF.backupDaily(S.dir); org.purged = await QF.purgeBackups(S.dir, QF.KEEP_DAYS); } catch (e) { org.errors.push(`Respaldo diario: ${App.fs.explain(e)}`); }
+        S.org = org;
+        org.errors.forEach((x) => errs.push(`Ordenar carpetas: ${x}`));
+        if (org.merged) toast(`Se unieron ${org.merged} copia(s) en conflicto de OneDrive (${org.lines} línea(s) recuperadas). Revisa ARCHIVOS.`, 'warn', 9000);
+        else if (org.moved) toast(`Se movieron ${org.moved} archivo(s) TXT a sus carpetas (Validation, Sequence…).`, 'ok', 6000);
+      }
       // entrada directa: se reconecta el Planes de la carpeta sin preguntar
       if (auto && !S.L.planes) {
         if (S.roleFile.planes && !planesInFolder()) S.roleFile.planes = '';
@@ -535,7 +551,7 @@
           await loadRole(role);
           if (role === 'pulls') S.pulls = keepPulls;
           if (keepResult) S.result = runCruce();
-          if (role === 'planes') S.planesDirty = false;
+          if (role === 'planes') { S.planesDirty = false; S.planesEdit = false; }
           const edR = S.edits.filter((x) => x.role === role), nImp = edR.filter((x) => x.kind === 'import').reduce((t, x) => t + x.n, 0), nEd = edR.length - edR.filter((x) => x.kind === 'import').length;
           res.ok = true; res.msg = role === 'planes' ? `${App.fmtN(S.result ? S.result.rows.length : 0)} filas actualizadas${res.took ? ` · se tomaron ${App.fmtN(res.took)} fila(s) que otra PC cambió` : ''}` : role === 'pulls' ? `${App.fmtN(S.pulls.length)} pulls guardados` : [nEd && `${App.fmtN(nEd)} edición(es) guardadas`, nImp && `${App.fmtN(nImp)} filas integradas al final`].filter(Boolean).join(' · ') || 'Guardado';
           S.edits = S.edits.filter((x) => x.role !== role);
@@ -564,7 +580,7 @@
     return results;
   }
 
-  window.addEventListener('beforeunload', (e) => { if (S.planesDirty || S.pullsDirty || Object.values(S.dirty).some(Boolean)) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('beforeunload', (e) => { if (S.planesEdit || S.pullsDirty || Object.values(S.dirty).some(Boolean)) { e.preventDefault(); e.returnValue = ''; } });
 
   Object.assign(App, { init, connect, quickStart, loadAll, loadRole, execute, ready, addPulls, pullsChanged, createPullsFile, save, refreshList, planesDialog, srcs, TAB_RE, setExtra });
   document.addEventListener('DOMContentLoaded', init);

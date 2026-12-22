@@ -36,12 +36,14 @@
     ST.rows = [];
     if (!App.S.dir) return;
     try {
-      const raw = await App.txt.readOpt(App.S.dir, NAME);
-      if (!raw) return;
-      const P = App.txt.parse(raw.text);
+      // V 14.5: Foleado\Foleado_<usuario>_aaaa-mm.txt (uno por usuario) + el Material_Foleado.txt anterior
+      const QF = window.QXfiles, files = await QF.listKind(App.S.dir, 'Foleado');
+      if (!files.length) return;
+      const items = []; let lm = 0;
+      for (const [, list] of QF.byOwner(files)) { const G = await QF.readGroup(list); lm = Math.max(lm, G.lastModified); G.items.forEach((it) => items.push(it)); }
       const map = new Map();
-      P.rows.forEach((row) => {
-        const o = App.txt.objOf(P.head, row);
+      items.forEach(({ head, row }) => {
+        const o = App.txt.objOf(head, row);
         const folio = String(o.folio || '').trim();
         if (!folio) return;
         const key = `${folio}|${normKey(o.job)}|${normComp(o.componente)}`;
@@ -60,7 +62,7 @@
         });
       });
       ST.rows = [...map.values()];
-      ST.lastModified = raw.lastModified || Date.now();
+      ST.lastModified = lm || Date.now();
     } catch (e) { console.warn('foleado.load', e); }
   }
 
@@ -77,7 +79,8 @@
     if (!App.S.dir) throw new Error('Conecta primero la carpeta de trabajo en Archivos');
     if (!(await App.fs.ensurePermission(App.S.dir))) throw new Error('No se autorizó escritura en la carpeta');
     const lines = newRows.map((r) => App.txt.toLine([r.folio, r.fecha, r.hora, r.job, r.comp, r.entrega, r.recibe, r.capturo]));
-    await App.txt.append(App.S.dir, NAME, HEAD, lines);
+    const me = App.auth.user && App.auth.user();
+    try { await window.QXfiles.appendKind(App.S.dir, 'Foleado', (me && me.emp) || 'MOTOR', HEAD, lines); } catch (e) { throw new Error(App.fs.explain(e)); }
     await load();
     if (App.S.L.planes && App.S.result) App.execute();
   }
@@ -159,7 +162,7 @@
     m.innerHTML = `
       <div class="ptitle">
         <h1>FOLEADO <small>Material urgente a operación</small></h1>
-        <span class="muted">Archivo: <b>${NAME}</b> · cubre cortos en DATA sin pasar por validación</span>
+        <span class="muted">Archivos: <b>Foleado\\Foleado_USUARIO_aaaa-mm.txt</b> · cubre cortos en DATA sin pasar por validación</span>
         <span class="sp"></span>
         <button class="btn" id="flBlank" title="Hoja en blanco con el siguiente folio (${esc(nf)}) para llenado manual">📄 Imprimir plantilla en blanco</button>
         <button class="btn" id="flPrint">🖨 Listado del día (${esc(fDisp || 'Todas')})</button>

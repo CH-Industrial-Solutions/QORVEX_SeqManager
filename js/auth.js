@@ -19,30 +19,39 @@
   const user = () => ME;
   // V 14.4: el rol se lee de la configuración vigente (si el Admin master lo cambió, aplica sin volver a entrar)
   const roleNow = () => { if (!ME) return ''; const u = App.cfg.get().users.find((x) => x.emp === ME.emp); return (u || ME).role; };
-  const isMasterU = () => !!ME && App.cfg.isMaster();
+  const isMasterU = () => !!ME && (ME.master || App.cfg.isMaster());
   const isAdmin = () => !!ME && (roleNow() === 'admin' || isMasterU());
   const canEditor = () => !!ME && (['admin', 'supervisor', 'capturista'].includes(roleNow()) || isMasterU());
   /** Permiso del rol (Permisos por rol en CONFIG). El Admin master siempre sí */
   const can = (k) => !!ME && window.QXperm.can(App.cfg.get().perms, roleNow(), isMasterU(), k);
   /** ¿Ve CONFIGURACIÓN? (cualquier permiso de configuración) */
   const canCfg = () => isMasterU() || ['turnos', 'carpeta', 'usuarios', 'config'].some(can);
+  // V 14.9: ajustes por usuario (Control Central). Se leen de la cuenta al entrar y cada minuto
+  if (window.QXperm && QXperm.watch) QXperm.watch(() => ({ root: App.S.rootDir || App.S.dir, emp: ME && ME.emp, prog: "motor" }));
   const roleTxt = (r) => App.cfg.ROLE_N[r] || r;
   const wall = () => { let n = 1; try { n = App.cfg.loaded ? App.cfg.get().brand.wall : +(localStorage.getItem('qx_wall') || 1); localStorage.setItem('qx_wall', n); } catch (e) {} return n === 2 ? 2 : 1; };
 
   function logout() { ME = null; try { sessionStorage.removeItem(KEY); } catch (e) {} }
 
-  /** Valida usuario y contraseña contra la configuración de la carpeta */
+  /** Valida usuario y contraseña contra OneDrive/QORVEX/usuarios/cuentas/ */
   async function check(emp, pw) {
     emp = String(emp || '').trim().toUpperCase();
     if (RESERVED.includes(emp)) return { err: 'Usuario o contraseña incorrectos.' };
-    const u = App.cfg.get().users.find((x) => x.emp === emp);
-    if (!u || !u.pw || !(await window.QXsec.pwOk(emp, pw, u.pw))) return { err: 'Usuario o contraseña incorrectos.' };
-    if (u.status === 'pendiente') return { err: 'Tu cuenta está pendiente: un Supervisor / Admin debe aprobarla.' };
-    if (!u.active) return { err: 'Usuario desactivado. Consulta a un Supervisor / Admin.' };
-    if (u.role === 'validador') return { err: 'Tu rol (Validador) no tiene acceso a QORVEX. Usa QORVEX MOBILE.' };
-    if (window.QXsec.isWeak(u.pw)) { const old = u.pw; window.QXsec.pwMake(emp, pw).then(async (nh) => { await App.cfg.upgradePw(emp, old, nh); if (u.role === 'admin') await App.cfg.claimMaster(emp, nh); }).catch((e) => console.warn('cifrado', e)); }
-    else if (u.role === 'admin' && !App.cfg.master) App.cfg.claimMaster(emp, u.pw).catch((e) => console.warn('master', e));
-    return { ok: { emp: u.emp, name: u.name, role: u.role } };
+    const rootDir = App.S.rootDir || App.S.dir;
+    const res = await window.QXAuth.login(rootDir, emp, pw, 'motor');
+    if (!res.ok) return { err: res.msg, canRequest: res.canRequest, cuenta: res.cuenta };
+    if (window.QXperm && QXperm.setUser) QXperm.setUser(res.user, "motor"); // V 14.9: ajustes personales de una vez
+    const rProg = res.rol_programa === 'admin_master' ? 'admin' : res.rol_programa;
+    if (rProg === 'validador') return { err: 'Tu rol (Validador) no tiene acceso a QORVEX Motor. Usa QORVEX MOBILE.' };
+    // Sincronizar usuario en Config_QORVEX.json local de Manager Sequence para mantener compatibilidad con supervisores/permisos
+    const cfgUsers = App.cfg.get().users;
+    let loc = cfgUsers.find((x) => x.emp === emp);
+    if (!loc) {
+      cfgUsers.push({ emp: res.user.usuario, name: res.user.nombre, role: rProg, pw: res.user.password_hash, pwAt: Date.now(), must: false, active: true, status: 'activo', created: Date.now(), by: 'QORVEX Auth' });
+    } else {
+      loc.name = res.user.nombre; loc.role = rProg; loc.pw = res.user.password_hash; loc.active = true; loc.status = 'activo';
+    }
+    return { ok: { emp: res.user.usuario, name: res.user.nombre, role: rProg, master: res.user.rol_global === 'admin_master' } };
   }
   /** Si ya hay sesión válida en esta pestaña, la reutiliza; si no, muestra el login */
   async function ensure() {
@@ -66,7 +75,8 @@
           <div class="lg-view"><div class="lg-track">
             <form class="lg-pane" id="fIn" autocomplete="off" novalidate>
               <h2>Bienvenido</h2><p class="muted">Entra con tu número de empleado y contraseña.</p>
-              ${App.cfg.seal === 'mal' ? `<div class="lg-note">⚠ ${esc(TAMPER)}</div>` : App.cfg.needsFirst() ? '<div class="lg-note">Carpeta nueva: el primero en registrarse será el <b>Admin master</b> (Supervisor / Admin).</div>' : ''}
+              ${App.S.loginNote ? `<div class="lg-note">⏱ ${App.S.loginNote}</div>` : ''}
+              ${App.cfg.seal === 'mal' ? `<div class="lg-note">⚠ ${esc(TAMPER)}</div>` : App.cfg.needsFirst() ? '<div class="lg-note">Carpeta nueva: el primero en registrarse será el <b>Admin master</b> (Supervisor / Admin). ¿Te mudas de carpeta? <a href="#" id="bRestQx">Restaurar desde un respaldo (.zip)</a></div>' : ''}
               <label>No. de empleado<input class="input" name="emp" autocomplete="username" placeholder="No. de empleado"></label>
               <label>Contraseña<input class="input" name="pw" type="password" autocomplete="current-password" placeholder="Contraseña"></label>
               <div class="lg-err" id="eIn"></div>
@@ -89,6 +99,7 @@
       const pg = $('.lg-page');
       const go = (p) => { pg.classList.toggle('up', p === 1); $$('.lg-sw button').forEach((b) => b.classList.toggle('on', +b.dataset.p === p)); setTimeout(() => (p ? $('#fUp').emp : $('#fIn').emp).focus(), 320); };
       $$('.lg-sw button').forEach((b) => (b.onclick = () => go(+b.dataset.p)));
+      if ($('#bRestQx')) $('#bRestQx').onclick = (e) => { e.preventDefault(); window.QXRespaldo.restaurarArchivo(App.S.rootDir || App.S.dir, { programa: 'motor' }); }; // V 14.7: carpeta vacía → traer todo de un respaldo
       $$('[data-legal]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); App.legal.open(); }));
       const fi = $('#fIn'), fu = $('#fUp');
       [fi.emp, fu.emp].forEach((i) => i.addEventListener('input', () => { i.value = i.value.toUpperCase().replace(/\s/g, ''); }));
@@ -97,8 +108,19 @@
         e.preventDefault(); $('#eIn').textContent = '';
         await App.cfg.load(); // por si un Administrador acaba de aprobar o cambiar algo
         const r = await check(fi.emp.value, fi.pw.value);
-        if (r.err) { $('#eIn').textContent = r.err; fi.pw.value = ''; fi.pw.focus(); return; }
-        ME = r.ok; try { sessionStorage.setItem(KEY, JSON.stringify({ emp: ME.emp })); } catch (x) {}
+        if (r.err) {
+          if (r.canRequest) {
+            $('#eIn').innerHTML = `${esc(r.err)} <button type="button" class="btn sm primary" id="bReqProg" style="margin-left:6px">Solicitar acceso a Motor</button>`;
+            $('#bReqProg').onclick = async () => {
+              try {
+                const sol = await window.QXAuth.solicitarAcceso(App.S.rootDir || App.S.dir, { usuario: fi.emp.value, password: fi.pw.value, programa: 'motor' });
+                toast(sol.msg, 'ok', 7000); $('#eIn').textContent = sol.msg;
+              } catch (ex) { toast(ex.message, 'err'); }
+            };
+          } else { $('#eIn').textContent = r.err; }
+          fi.pw.value = ''; fi.pw.focus(); return;
+        }
+        ME = r.ok; App.S.loginNote = ''; try { sessionStorage.setItem(KEY, JSON.stringify({ emp: ME.emp })); } catch (x) {}
         resolve(true);
       };
       fu.onsubmit = async (e) => {
@@ -111,9 +133,8 @@
         if (pw !== fu.pw2.value) return (er.textContent = 'Las contraseñas no coinciden.');
         if (!fu.ok.checked) return (er.textContent = 'Debes aceptar el aviso legal y los términos de uso.');
         try {
-          const first = App.cfg.needsFirst();
-          await App.cfg.addPending({ emp, name, pw: await window.QXsec.pwMake(emp, pw), first });
-          fu.reset(); toast(first ? 'Admin master creado. Ya puedes iniciar sesión.' : 'Registro enviado. Un Supervisor / Admin debe aprobar tu cuenta.', 'ok', 7000); go(0); fi.emp.value = emp;
+          const res = await window.QXAuth.solicitarAcceso(App.S.rootDir || App.S.dir, { usuario: emp, nombre: name, password: pw, programa: 'motor' });
+          fu.reset(); toast(res.msg, 'ok', 7000); go(0); fi.emp.value = emp;
         } catch (x) { er.textContent = x.message; }
       };
     });
@@ -131,11 +152,11 @@
         <div class="lg-brand"><img src="img/logo-qorvex-${App.ui && App.ui.isLight && App.ui.isLight() ? 'claro' : 'oscuro'}.png" alt="QORVEX"></div>
         <div class="lg-pane" style="width:100%">
           <h2>Iniciar sesión</h2>
-          <p class="muted">Primero conecta la carpeta compartida <b>Data Base</b>: ahí están los usuarios, la configuración y las capturas.</p>
+          <p class="muted">Primero conecta la carpeta compartida raíz <b>QORVEX</b>: ahí se validan los usuarios globales y se abre automáticamente <b>Manager Sequence</b>.</p>
           ${gone ? `<div class="banner warn" style="margin:0 0 12px">La carpeta <b>«${esc(saved.name)}»</b> ya no está disponible (se movió, se renombró o ya no está sincronizada). Selecciona la carpeta Data Base.</div>` : ''}
           ${saved && S.probe === 'prompt' ? `<p class="muted" style="margin:-4px 0 10px">El navegador pide confirmar el permiso de lectura y escritura de la carpeta guardada.</p>` : ''}
           ${saved && !gone ? `<button class="btn primary big" id="gRe" type="button">Reconectar «${esc(saved.name)}»</button><p class="muted" style="font-size:12.5px;margin-top:8px">¿Otra carpeta (proyecto nuevo)? Un Supervisor / Admin la cambia ya dentro de QORVEX.</p>`
-            : '<button class="btn primary big" id="gPick" type="button">Seleccionar carpeta Data Base</button>'}
+            : '<button class="btn primary big" id="gPick" type="button">Seleccionar carpeta raíz QORVEX</button>'}
         </div>
         <div class="lg-foot"><a href="#" data-legal>Aviso legal · Términos · Privacidad</a><span>${esc(App.legal.FOOT)}</span></div>
       </div></div>`;
@@ -145,5 +166,7 @@
     if ($('#gPick')) $('#gPick').onclick = () => go(false);
   }
 
+  /** V 14.9: permiso «Exportar a Excel» (avisa si no lo tiene) */
+  App.xlsOk = () => { if (!ME || can("a_xls")) return true; App.toast(window.QXperm.deny("a_xls"), "warn", 5000); return false; };
   App.auth = { gate, TAMPER, user, isAdmin, canEditor, can, canCfg, roleNow, ensure, show, logout, roleTxt, wall };
 })(window.App);

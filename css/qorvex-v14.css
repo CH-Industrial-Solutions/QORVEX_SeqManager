@@ -1570,3 +1570,23 @@ table.ess thead th[style*="00B050"] { background: #00813A !important; }
 table.ess tr.tot td[style*="C9A100"] { color: #866B00 !important; }
 table.ess tr.tot td[style*="E46C0A"] { color: #B4500A !important; }
 table.ess tr.tot td[style*="00B050"] { color: #00813A !important; }
+
+/* =====================================================================
+   V 14.5 · Botón único de tema (mismo en QORVEX y QORVEX MOBILE)
+   Muestra el modo al que cambia: en Black un SOL (pasa a White), en White una LUNA (pasa a Black)
+   ===================================================================== */
+.qx-thb { flex: none; width: 40px; height: 40px; padding: 0; display: inline-grid; place-items: center; border-radius: 50%; cursor: pointer;
+  border: 1.5px solid var(--v-btn, #1E88FF); background: transparent; color: #FFD34D; transition: box-shadow .15s, transform .15s; }
+.qx-thb:hover, .qx-thb:focus-visible { box-shadow: 0 0 0 3px rgba(30, 136, 255, .28); outline: none; }
+.qx-thb:active { transform: scale(.94); }
+.qx-thb svg { width: 22px; height: 22px; pointer-events: none; }
+.qx-thb .moon { display: none; }
+html[data-theme="light"] .qx-thb { color: #1E3A8A; background: #FFFFFF; }
+html[data-theme="light"] .qx-thb .sun { display: none; }
+html[data-theme="light"] .qx-thb .moon { display: block; }
+/* V 14.6: usuario activo en la barra superior (junto a la carpeta), siempre visible */
+.top .chip.qx-user{display:inline-flex !important;align-items:center;gap:7px;max-width:340px;white-space:nowrap}
+.top .chip.qx-user b{color:var(--v-tx) !important;font-weight:700;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.top .chip.qx-user .rl{color:var(--v-tx2);font-size:12px;padding-left:7px;border-left:1px solid var(--v-line2)}
+.top .chip.qx-user .ic{font-size:13px}
+@media (max-width:900px){.top .chip.qx-user .rl{display:none}}

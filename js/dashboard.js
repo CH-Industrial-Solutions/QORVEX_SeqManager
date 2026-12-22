@@ -152,6 +152,7 @@
 
   /** Exporta los jobs cortos: job, contenedor donde está (on hand) y tipo de componente */
   async function exportShort(w, kind) {
+    if (App.xlsOk && !App.xlsOk()) return; // V 14.9
     const comps = kind === 'seq' ? SQ : ON;
     const rows = [];
     w.forEach((x) => comps.forEach(([k, t]) => {

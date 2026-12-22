@@ -59,7 +59,7 @@
   }
 
   /** Arma las hojas carta y abre el cuadro de impresión del navegador */
-  function print(sel, b) {
+  function print(sel, b, mh) {
     const now = new Date(), p2 = App.pad;
     const fecha = `${p2(now.getDate())}/${p2(now.getMonth() + 1)}/${now.getFullYear()} ${p2(now.getHours())}:${p2(now.getMinutes())}`;
     const first = b.jobs[0], last = b.jobs[b.jobs.length - 1];
@@ -102,7 +102,15 @@
     let area = $('#printArea');
     if (!area) { area = document.createElement('div'); area.id = 'printArea'; document.body.append(area); }
     area.innerHTML = html;
-    const go = () => { window.print(); };
+    // V 14.9: márgenes de Configuración (Admin master). La hoja (199.9 × 259 mm) se reduce en proporción para caber.
+    const M = window.QXLabels ? QXLabels.mgNorm(mh ? { hoja: mh } : ((App.cfg.get() || {}).labels || {}).mg).hoja : { t: 9, r: 8, b: 9, l: 8 };
+    const s = window.QXLabels ? QXLabels.escalaHoja(M) : 1;
+    let st = document.getElementById('qxSeqPage');
+    if (!st) { st = document.createElement('style'); st.id = 'qxSeqPage'; }
+    st.textContent = `@page{size:letter portrait;margin:${M.t}mm ${M.r}mm ${M.b}mm ${M.l}mm}
+      @media print{#printArea .ppage{width:199.9mm;height:259mm;margin:0 auto;zoom:${s.toFixed(4)}}}`;
+    document.head.appendChild(st); // va al final para ganarle al @page general
+    const go = () => { try { window.print(); } finally { st.remove(); } }; // el @page general vuelve para los demás reportes
     // espera a que cargue el logo antes de abrir la impresión
     const img = area.querySelector('img.plogo');
     if (img && !img.complete) { img.onload = go; img.onerror = go; } else setTimeout(go, 50);
@@ -168,5 +176,10 @@
     print(sel, build(sel));
   }
 
-  App.imp = { open, build };
+  /** V 14.9: hoja de prueba (30 filas) con los márgenes indicados · Configuración → Márgenes de impresión */
+  function test(mh) {
+    const rows = Array.from({ length: PER_PAGE }, (_, i) => ({ x: { base: { aor: "A" + (i + 1), job: String(900001 + i), ls: "1" } }, pc: 0, sin: false, id: "PRUEBA", sec: "SAAA" + String(i + 1).padStart(4, "0") }));
+    print({ cia: "PRUEBA" }, { comp: { t: "Prueba" }, jobs: rows.map((r) => r.x), rows }, mh);
+  }
+  App.imp = { open, build, test };
 })(window.App);

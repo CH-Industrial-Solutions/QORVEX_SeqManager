@@ -4,6 +4,8 @@
    Columna F = ID de caja o rack entregado · Columna C = fecha de entrega
    Columna E = quién lo registró · Columna G = comentarios
    Solo lectura: QORVEX nunca escribe en este libro (lo llena el formulario).
+   V 14.6: también cuenta las entregas por contenedor hechas en QORVEX
+   (Delivery\EntregaCont_…, ver entcont.js). El Excel sigue siendo la opción 1.
    Si un ID aparece aquí, la celda de DATA se muestra como ENTREGADO.
    ===================================================================== */
 (function (App) {
@@ -20,18 +22,16 @@
     if (v instanceof Date && !isNaN(v)) return `${pad(v.getDate())}/${pad(v.getMonth() + 1)}/${v.getFullYear()} ${pad(v.getHours())}:${pad(v.getMinutes())}`;
     return String(v == null ? '' : v).trim();
   }
-  /** Lee el libro si cambió. Devuelve true cuando cambió lo que se muestra. */
-  async function load(force) {
-    const dir = App.S && App.S.dir; if (!dir) return false;
+  /** Lee Entregas.xlsx si cambió. Devuelve true cuando cambió lo que se muestra. */
+  async function loadXl(dir, force) {
     let fh;
     try { fh = await dir.getFileHandle(NAME); }
     catch (e) {
-      const had = E.found || E.map.size; E.found = false; E.map = new Map(); E.at = Date.now(); E.err = '';
+      const had = E.found || E.map.size; E.found = false; E.map = new Map(); E.err = '';
       return !!had;
     }
     let f;
-    try { f = await fh.getFile(); } catch (e) { E.err = 'No se pudo leer (¿abierto o sincronizando?)'; E.at = Date.now(); return false; }
-    E.at = Date.now();
+    try { f = await fh.getFile(); } catch (e) { E.err = 'No se pudo leer (¿abierto o sincronizando?)'; return false; }
     if (!force && E.found && f.lastModified === E.lm && f.size === E.size) return false;
     try {
       const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
@@ -46,18 +46,34 @@
       return true;
     } catch (e) { E.err = 'No se pudo leer el libro: ' + (e.message || e); return false; }
   }
+  /** V 14.6: Entregas.xlsx (opción 1) + entregas por contenedor de QORVEX (opción 2, Delivery\EntregaCont_…) */
+  async function load(force) {
+    const dir = App.S && App.S.dir; if (!dir) return false;
+    const a = await loadXl(dir, force);
+    let b = false; try { b = window.QXentc ? await window.QXentc.read(dir, force) : false; } catch (e) { console.warn('EntregaCont', e); }
+    E.at = Date.now();
+    return a || b;
+  }
   const stale = () => Date.now() - E.at > EVERY;
-  const get = (id) => (id ? E.map.get(key(id)) : null);
+  /** Excel primero; si no está ahí, la entrega hecha en QORVEX */
+  const get = (id) => {
+    if (!id) return null;
+    const x = E.map.get(key(id)); if (x) return x;
+    const a = window.QXentc && window.QXentc.get(id);
+    return a ? { fecha: `${a.fecha} ${String(a.hora).slice(0, 5)}`, name: a.name || a.emp, com: `QORVEX ${a.src || ''}${a.com ? ` · ${a.com}` : ''}`.trim(), app: true } : null;
+  };
+  const getXl = (id) => (id ? E.map.get(key(id)) || null : null);
   function info() {
-    if (E.err) return `Entregas: ${E.err}`;
+    const nA = window.QXentc ? window.QXentc.state.map.size : 0, app = nA ? ` · QORVEX: ${nA.toLocaleString('es-MX')}` : '';
+    if (E.err) return `Entregas: ${E.err}${app}`;
     if (!E.at) return 'Entregas: leyendo…';
-    if (!E.found) return `Sin ${NAME} en la carpeta`;
     const d = new Date(E.at);
-    return `Entregas: ${E.map.size.toLocaleString('es-MX')} IDs · leído ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    if (!E.found) return `Sin ${NAME} en la carpeta${app}`;
+    return `Entregas: ${E.map.size.toLocaleString('es-MX')} IDs${app} · leído ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
   setInterval(async () => {
     if (!App.S || !App.S.dir || !(App.auth && App.auth.user())) return;
     try { if ((await load()) && typeof App.ent.onChange === 'function') App.ent.onChange(); } catch (e) { /* sigue con lo último leído */ }
   }, EVERY);
-  App.ent = { load, get, stale, info, NAME, state: E, onChange: null };
+  App.ent = { load, get, getXl, stale, info, NAME, state: E, onChange: null };
 })(window.App);
