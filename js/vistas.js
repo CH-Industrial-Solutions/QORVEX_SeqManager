@@ -114,7 +114,7 @@
       <div class="shell ${SIDE.min ? 'min' : ''}">
       <aside class="side">
         <div class="sd-top"><button class="sd-tg" id="bSide" title="${SIDE.min ? 'Mostrar menú con nombres' : 'Mostrar solo íconos'}" aria-label="Mostrar u ocultar nombres del menú">${ICO.menu}</button></div>
-        <div class="sd-brand" id="bHome" title="Inicio"><img src="img/q-${isLight() ? 'claro' : 'oscuro'}.png" alt=""><div class="bt"><span class="bn">QORVE<i>X</i></span><small>Manufacturing Intelligence Engine</small></div></div>
+        <div class="sd-brand" id="bHome" title="Inicio"><span class="qx-cm cm-sd"><img src="img/q-${isLight() ? 'claro' : 'oscuro'}.png" alt=""></span><div class="bt"><span class="bn">QORVE<i>X</i></span><small>Manufacturing Intelligence Engine</small></div></div>
         <nav class="sd-nav">
           ${group('Operación', ['home', 'planes', 'dash', 'inv', 'foleado', 'lbl'])}
           ${group('Indicadores', ['prod', 'rep'])}
@@ -139,7 +139,7 @@
           ${canEd || !mode ? `<button class="btn save ${dirty ? 'on' : ''}" id="bSave" ${App.S.L.planes && canEd ? '' : 'disabled'}>${ICO.save}<span>Guardar${dirty ? ' •' : ''}</span></button>` : ''}
         </header>
         <main id="main"></main>
-        <footer class="foot"><b>QORVEX</b> · CONNECT · VALIDATE · SEQUENCE · OPTIMIZE &nbsp;|&nbsp; © 2026 CH Industrial Solutions · Todos los derechos reservados · <a href="#" id="bLegal" style="color:inherit;text-decoration:underline">Aviso legal</a></footer>
+        <footer class="foot">© 2026 <b>QORVEX</b> · CONNECT · VALIDATE · SEQUENCE · OPTIMIZE &nbsp;|&nbsp; <a href="#" id="bLegal" style="color:inherit;text-decoration:underline">Aviso legal</a></footer>
       </div>
       </div>
       <div id="toasts"></div>`;

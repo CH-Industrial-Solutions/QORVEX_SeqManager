@@ -314,7 +314,7 @@
     const compFs = Math.min(9, 50 / Math.max(1, String(d.comp).length)).toFixed(2);
     const lin = d.op === 'Secuencia' && d.linea ? 'L' + d.linea : '';
     return `<div class="qxl-lab qxl-n">
-      <div class="qxl-nt">${logo ? `<img src="${QLOGO}" alt="QORVEX">` : ''}<b class="qxl-nop">${esc(d.op.toUpperCase())}</b>${lin ? `<b class="qxl-nl">${esc(lin)}</b>` : (logo ? `<img class="qxl-ng" src="${GEAR}" alt="">` : "")}</div>
+      <div class="qxl-nt">${logo ? `<img src="${QLOGO}" alt="QORVEX"><i class="qxl-c">©</i>` : ''}<b class="qxl-nop">${esc(d.op.toUpperCase())}</b>${lin ? `<b class="qxl-nl">${esc(lin)}</b>` : (logo ? `<img class="qxl-ng" src="${GEAR}" alt=""><i class="qxl-c">©</i>` : "")}</div>
       <svg class="qxl-nid" viewBox="0 0 1000 400" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg"><text x="500" y="394" text-anchor="middle" textLength="990" lengthAdjust="spacingAndGlyphs" font-size="540" font-family="'Arial Narrow','Roboto Condensed','Helvetica Neue',Arial,sans-serif" font-weight="400" fill="#000" stroke="#000" stroke-width="5" stroke-linejoin="round">${esc(d.id)}</text></svg>
       <div class="qxl-nb"><b class="qxl-nc" style="font-size:${compFs}cqw">${esc(d.comp.toUpperCase())}</b><div class="qxl-ncons"><span>Cons.</span><b>${d.pos} / ${d.total}</b></div><div class="qxl-nf"><b>${esc(fe)} ${esc(d.hora)}</b>${bc}</div></div></div>`;
   }
@@ -367,6 +367,7 @@
 .qxl-nop{font-weight:700;font-size:8cqw;letter-spacing:.01em;white-space:nowrap}
 .qxl-nl{margin-left:auto;font-weight:700;font-size:7cqw;white-space:nowrap}
 .qxl-nt img.qxl-ng{margin-left:auto;height:10cqw;width:auto;clip-path:none}
+.qxl-c{font-style:normal;font-weight:700;font-size:3.2cqw;line-height:1;align-self:flex-start;margin-left:-2.6cqw}
 .qxl-nid{display:block;width:100%;height:100%}
 .qxl-nb{display:grid;grid-template-columns:38% 24% 1fr;align-items:end}
 .qxl-nc{font-weight:700;white-space:nowrap;line-height:1;padding-bottom:.6cqw}

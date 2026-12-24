@@ -1590,3 +1590,17 @@ html[data-theme="light"] .qx-thb .moon { display: block; }
 .top .chip.qx-user .rl{color:var(--v-tx2);font-size:12px;padding-left:7px;border-left:1px solid var(--v-line2)}
 .top .chip.qx-user .ic{font-size:13px}
 @media (max-width:900px){.top .chip.qx-user .rl{display:none}}
+
+/* ===== © en los logos (CH con engrane, QORVEX y la Q) =====
+   Uso: <span class="qx-cm"><img ...></span>. El © va chico arriba a la derecha del logo.
+   Tamaño con --cm, color con --cmc (por defecto, el color del texto que lo rodea). */
+:where(.qx-cm){position:relative;display:inline-block;line-height:0;vertical-align:middle}
+.qx-cm.c{display:block;width:-moz-fit-content;width:fit-content;margin-left:auto;margin-right:auto}
+.qx-cm::after{content:"\00A9";position:absolute;top:0;left:100%;margin-left:.15em;font:600 var(--cm,12px)/1 "Segoe UI",Arial,sans-serif;color:var(--cmc,currentColor);opacity:.85;pointer-events:none;user-select:none}
+.lg-chmark.qx-cm{--cm:18px;--cmc:#fff}.lg-chmark.qx-cm img{display:block;width:100%;height:auto}
+.lg-brand .qx-cm{--cm:14px}
+.qx-cm.cm-w{--cm:26px}
+.qx-cm.cm-hx{--cm:16px}
+.qx-cm.cm-sd{--cm:11px;flex:none}
+.qx-cm.cm-cf{flex:none}
+.qx-cm.cm-sd{margin-right:.4em}.shell.min .qx-cm.cm-sd{margin-right:0}

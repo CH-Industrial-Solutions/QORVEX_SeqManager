@@ -43,7 +43,7 @@
           <stop offset="0" stop-color="#101A54"/><stop offset=".35" stop-color="#01246B"/><stop offset=".7" stop-color="#0060DE"/><stop offset="1" stop-color="#079CFB"/></linearGradient></defs>
           <path fill="url(#qxPg)" fill-rule="evenodd" stroke="#79D2FF" stroke-opacity=".55" stroke-width="1.2" d="${gearPath()}"/></svg>
         <div class="pt-hole"><div class="pt-swirl"></div><div class="pt-core"></div></div>
-      </div><div class="pt-txt"></div><div class="pt-sub">QORVEX · CH Industrial Solutions</div>`;
+      </div><div class="pt-txt"></div><div class="pt-sub">© 2026 QORVEX</div>`;
     document.body.append(d); requestAnimationFrame(() => d.classList.add('on'));
     return d;
   }

@@ -147,7 +147,7 @@
         <div class="h-photo" style="background-image:url(img/almacen-${light ? 'claro' : 'oscuro'}.jpg)"></div>
         <div class="hx-l">
           <span class="hx-hi">Bienvenido a</span>
-          <img class="hx-logo" src="img/logo-qorvex-${light ? 'claro' : 'oscuro'}.png" alt="QORVEX">
+          <span class="qx-cm cm-hx"><img class="hx-logo" src="img/logo-qorvex-${light ? 'claro' : 'oscuro'}.png" alt="QORVEX"></span>
           <span class="hx-tag">CONNECT · VALIDATE · SEQUENCE · OPTIMIZE</span>
         </div>
         <div class="hx-sep"></div>

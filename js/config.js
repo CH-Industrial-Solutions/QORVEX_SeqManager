@@ -208,7 +208,7 @@
     const QP = window.QXperm;
     const cov = (() => { const cnt = new Array(1440).fill(0); D.shifts.forEach((x) => { for (let k = 0; k < 1440; k++) if (inShift(x, k)) cnt[k]++; }); return { gaps: cnt.filter((c) => !c).length, over: cnt.filter((c) => c > 1).length }; })();
     m.innerHTML = `
-      <div class="ptitle cf-band"><img class="cf-logo" src="img/ch-simbolo.svg" alt="CH Industrial Solutions"><h1>CONFIGURACIÓN <small id="cfCrumb">Elige una carpeta</small></h1><button class="btn sm" id="cfBack" hidden>← Carpetas</button>
+      <div class="ptitle cf-band"><span class="qx-cm cm-cf"><img class="cf-logo" src="img/ch-simbolo.svg" alt="CH Industrial Solutions"></span><h1>CONFIGURACIÓN <small id="cfCrumb">Elige una carpeta</small></h1><button class="btn sm" id="cfBack" hidden>← Carpetas</button>
         <span class="muted">${META.loaded ? `Ajustes\\${esc(NAME)} · ${CFG.updated ? `guardado ${App.fDT(new Date(CFG.updated).getTime())}${CFG.by ? ` por ${esc(CFG.by)}` : ''}` : ''}` : 'Aún no existe Config_QORVEX.json: se crea al guardar'}</span>
         <span class="sp"></span><span id="cfDirty"></span>${ro ? '<span class="pill warn">Modo consulta: solo lectura</span>' : '<button class="btn" id="cfReset">Descartar cambios</button><button class="btn primary" id="cfSave">Guardar configuración</button>'}</div>
       <div class="note">QORVEX MOBILE toma de aquí los turnos, los usuarios y los supervisores cada vez que se conecta a la carpeta.</div>
@@ -308,7 +308,7 @@
         </div></div>` : ''}
 
       <div class="dpanel cfg" id="cfAbout"><div class="dph"><h3>Acerca de QORVEX</h3><span class="muted small">Versión 14.9</span></div>
-        <div class="about"><img class="cf-vec" src="img/ch-simbolo.svg" alt="CH Industrial Solutions"><div><b>Desarrollado por CH Industrial Solutions</b><br>Titular: Ing. Carlos Alberto Hernández Hernández<br>charliealberth290116@outlook.es · 8115377033 · General Escobedo, Nuevo León, México</div></div></div>
+        <div class="about"><span class="qx-cm"><img class="cf-vec" src="img/ch-simbolo.svg" alt="CH Industrial Solutions"></span><div><b>Desarrollado por CH Industrial Solutions</b><br>Titular: Ing. Carlos Alberto Hernández Hernández<br>charliealberth290116@outlook.es · 8115377033 · General Escobedo, Nuevo León, México</div></div></div>
 
       ${pC ? `<div class="dpanel cfg"><div class="dph"><h3>Seguridad</h3><span class="muted small">Admin master · sello de la configuración · contraseñas · sesiones</span></div>
         <div class="dgrid cfg2 secg">

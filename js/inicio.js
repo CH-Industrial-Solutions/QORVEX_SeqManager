@@ -11,14 +11,14 @@
     const w = document.createElement('div'); w.className = 'welcome';
     w.innerHTML = `<div class="w-glow g1"></div><div class="w-glow g2"></div>
       <div class="w-card">
-        <img class="w-logo" src="img/logo-qorvex.jpg" alt="QORVEX">
+        <span class="qx-cm c cm-w"><img class="w-logo" src="img/logo-qorvex.jpg" alt="QORVEX"></span>
         <div class="w-brand">Manufacturing Intelligence Engine</div>
         <div class="w-hi">${hi}</div>
         <div class="w-nm">Bienvenido</div>
         <div class="w-sub">CONNECT · VALIDATE · SEQUENCE · OPTIMIZE</div>
         <div class="w-load"><i></i></div>
       </div>
-      <div class="w-foot"><span>${now.toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} · ${pad(h)}:${pad(now.getMinutes())}</span><span>QORVEX · © 2026 CH Industrial Solutions</span></div>`;
+      <div class="w-foot"><span>${now.toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} · ${pad(h)}:${pad(now.getMinutes())}</span><span>© 2026 QORVEX</span></div>`;
     document.body.append(w, flash);
     setTimeout(() => flash.remove(), 900);
     let done = false;
