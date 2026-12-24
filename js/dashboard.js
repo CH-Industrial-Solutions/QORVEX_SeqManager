@@ -195,7 +195,10 @@
     const ds = days(pool, toSerial(D.date));
     const wOn = windowOf(ds, D.goalOn), wSeq = windowOf(ds, D.goalSeq);
     const perCia = [...new Set(wOn.map(cia))].map((c) => { const L = wOn.filter((x) => cia(x) === c); return { c, n: L.length, ok: L.filter(okOn).length }; });
-    return { date: D.date, goalOn: D.goalOn, goalSeq: D.goalSeq, wOn, wSeq, cOn: covered(ds, okOn), cSeq: covered(ds, okSeq), nOn: wOn.filter(okOn).length, nSeq: wSeq.filter(okSeq).length, perCia };
+    // Secuencia por Cia (ventana de la meta de secuencia), en el mismo orden que On hand por Cia
+    const ciasSeq = [...new Set([...perCia.map((r) => r.c), ...wSeq.map(cia)])].filter((c) => wSeq.some((x) => cia(x) === c));
+    const perCiaSeq = ciasSeq.map((c) => { const L = wSeq.filter((x) => cia(x) === c); return { c, n: L.length, ok: L.filter(okSeq).length }; });
+    return { date: D.date, goalOn: D.goalOn, goalSeq: D.goalSeq, wOn, wSeq, cOn: covered(ds, okOn), cSeq: covered(ds, okSeq), nOn: wOn.filter(okOn).length, nSeq: wSeq.filter(okSeq).length, perCia, perCiaSeq };
   }
   function exportFor(kind) {
     const s = summary(); if (!s) return toast('Primero ejecuta el cruce (DATA) y verifica que haya Start Date', 'warn');

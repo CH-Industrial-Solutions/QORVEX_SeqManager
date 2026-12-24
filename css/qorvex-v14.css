@@ -1604,3 +1604,153 @@ html[data-theme="light"] .qx-thb .moon { display: block; }
 .qx-cm.cm-sd{--cm:11px;flex:none}
 .qx-cm.cm-cf{flex:none}
 .qx-cm.cm-sd{margin-right:.4em}.shell.min .qx-cm.cm-sd{margin-right:0}
+
+/* ===== V 14.9.11 · INICIO: tarjetas con gráficas reales, Cobertura de material y Fuentes de datos ===== */
+/* Tarjetas: número, línea de detalle y gráfica abajo (todas alineadas) */
+.mod .mbody{min-height:0 !important;margin-top:4px !important}
+.mod .mchart{margin-top:auto;padding-top:8px;height:66px;display:flex;flex-direction:column;justify-content:flex-end;gap:6px;min-width:0}
+.mod .mchart:empty{visibility:hidden}
+.mod .mchart .mod-spark{width:100%;height:40px}
+.mod .mchart.mc-foleado{align-items:flex-end}
+.mc-svg{width:100%;height:58px;display:block;overflow:visible}
+.mc-svg .b{fill:var(--mc);opacity:.3}
+.mc-svg .l1,.mc-svg .l2,.mc-spark .l1{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.mc-svg .l1,.mc-spark .l1{stroke:var(--mc)}
+.mc-svg .l2{stroke:#2DD4BF;opacity:.9}
+.mc-svg .l1d,.mc-svg .l2d{fill:none;stroke-width:5;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.mc-svg .l1d{stroke:var(--mc)}.mc-svg .l2d{stroke:#2DD4BF}
+.mc-svg .tip,.mc-spark .tip{fill:transparent}
+.mc-svg .tip:hover,.mc-spark .tip:hover{fill:color-mix(in srgb,var(--mc) 12%,transparent)}
+.mc-gauge{height:64px;width:auto;align-self:center;display:block;overflow:visible}
+.mc-gauge .gt,.mc-gauge .gv{fill:none;stroke-width:9;stroke-linecap:round}
+.mc-gauge .gt{stroke:var(--v-elev)}
+.mc-gauge .gv{stroke:url(#gg-dash)}
+.mc-gauge .gp{font:700 15px "Bahnschrift","Segoe UI",sans-serif;fill:var(--v-tx);text-anchor:middle}
+.mc-gauge .gs{font:600 8px "Segoe UI",sans-serif;fill:var(--v-tx3);text-anchor:middle}
+.mprog{display:flex;height:8px;border-radius:99px;background:var(--v-elev);overflow:hidden;flex:none}
+.mprog i{background:var(--mc)}.mprog em{background:color-mix(in srgb,var(--mc) 45%,transparent)}
+.mc-spark{width:100%;height:30px;display:block}
+.mc-spark .a{fill:color-mix(in srgb,var(--mc) 22%,transparent)}
+.mc-empty{font-size:11px;color:var(--v-tx3);text-align:center;padding:6px 0}
+
+/* Fila de paneles */
+.h-row{grid-template-columns:minmax(0,1fr) minmax(0,1.08fr) !important;align-items:stretch}
+.hp-cov::after{display:none !important}
+
+/* Cobertura de material */
+.hp-cov{container-type:inline-size}
+.hp-cov h3 .cv-since{margin-left:auto;font:500 12.5px "Segoe UI",sans-serif;letter-spacing:0;text-transform:none;color:var(--v-tx3)}
+.cv-top{display:flex;flex-direction:column;gap:12px;padding:14px 16px;border:1px solid var(--v-line);border-radius:12px;background:color-mix(in srgb,var(--v-elev) 40%,transparent)}
+.cv-row{display:grid;grid-template-columns:24px 100px minmax(0,1fr) auto;gap:12px;align-items:center}
+.cv-ic{display:flex}.cv-ic .ico{width:22px;height:22px;color:#1E88FF}
+.cv-l{font-weight:700;font-size:14px;color:var(--v-tx)}
+.hp-cov .tr{height:10px;border-radius:99px;background:var(--v-elev);border:1px solid var(--v-line);overflow:hidden}
+.hp-cov .tr i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#1D6BFF,#3B9BFF)}
+.hp-cov .cv-row.cv-seq .tr i{background:linear-gradient(90deg,#16A34A,#34D399)}
+.hp-cov .tr i.mid,.hp-cov .cv-row.cv-seq .tr i.mid{background:linear-gradient(90deg,#D97706,#FBBF24)}
+.hp-cov .tr i.low,.hp-cov .cv-row.cv-seq .tr i.low{background:linear-gradient(90deg,#DC2626,#F87171)}
+.hp-cov .cv-row .tr{height:12px}
+.cv-v{font-size:12.5px;color:var(--v-tx3);white-space:nowrap;text-align:right}
+.cv-v b{font:700 15px "Bahnschrift","Segoe UI",sans-serif;color:var(--v-tx);font-variant-numeric:tabular-nums}
+.cv-row .cv-v b{font-size:17px}
+.cv-boxes{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+.cv-box{border:1px solid var(--v-line);border-radius:12px;overflow:hidden;background:color-mix(in srgb,var(--v-elev) 25%,transparent)}
+.cv-bh{display:flex;align-items:center;gap:8px;padding:9px 12px;background:linear-gradient(90deg,#0B2A5B,#14479A);color:#FFFFFF;font:700 13px "Bahnschrift","Segoe UI",sans-serif;letter-spacing:.02em}
+.cv-bh .ico{width:18px;height:18px;color:#9FD4FF;flex:none}
+.cv-bb{padding:10px 12px 12px;display:flex;flex-direction:column;gap:9px}
+.cv-cia{display:grid;grid-template-columns:46px minmax(0,1fr) auto;gap:10px;align-items:center;font-size:12.5px}
+.cv-c{font-weight:700;color:var(--v-tx);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cv-none{font-size:12px;color:var(--v-tx3)}
+@container (max-width:520px){.cv-boxes{grid-template-columns:1fr}.cv-row{grid-template-columns:22px 84px minmax(0,1fr) auto;gap:9px}}
+
+/* Fuentes de datos: dona al centro y tarjetas alrededor unidas con conectores */
+.hp-src.fx{container-type:inline-size;display:flex;flex-direction:column}
+.fx-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.fx-head h3{margin:0 !important}
+.fx-status{margin-left:auto;display:inline-flex;align-items:center;gap:10px;padding:6px 12px;border:1px solid var(--v-line);border-radius:99px;font-size:12px;color:var(--v-tx2);background:color-mix(in srgb,var(--v-elev) 50%,transparent);white-space:nowrap}
+.fx-on{display:inline-flex;align-items:center;gap:7px;font-weight:600;color:var(--v-tx)}
+.fx-on i{width:9px;height:9px;border-radius:50%;background:var(--v-ok);box-shadow:0 0 0 3px var(--v-ok-bg)}
+.fx-on.off i{background:var(--v-bad);box-shadow:0 0 0 3px var(--v-bad-bg)}
+.fx-sep{width:1px;height:14px;background:var(--v-line2)}
+.fx-upd{display:inline-flex;align-items:center;gap:6px}.fx-upd .ico{width:14px;height:14px}
+.fx-body{flex:1;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:0 36px}
+.fx-col{display:flex;flex-direction:column;justify-content:space-around;gap:14px;align-self:stretch}
+.fx-cr{justify-content:center;gap:44px}
+.fx-donut{position:relative;width:176px;height:176px;display:flex;align-items:center;justify-content:center}
+.fx-donut::before{content:"";position:absolute;inset:-9px;border-radius:50%;border:1px solid var(--v-line)}
+.fx-donut .donut-svg{width:176px !important;height:176px !important}
+.fx .donut-center .ico{width:22px;height:22px;color:var(--v-tx);margin-bottom:2px}
+.fx .donut-center b{font-size:28px !important}
+.fx .donut-center small{font:700 11px "Bahnschrift","Segoe UI",sans-serif !important;letter-spacing:.16em;color:var(--v-tx2) !important;border-bottom:2px solid #1E88FF;padding-bottom:2px;margin-top:3px}
+.fx-card{position:relative;display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--v-line);border-left:4px solid var(--fc);border-radius:12px;background:var(--v-panel);color:var(--v-tx);text-align:left;cursor:pointer;min-width:0;font:inherit;box-shadow:0 4px 14px rgba(0,0,0,.14)}
+.fx-card:hover{border-color:var(--fc)}
+html[data-theme="light"] .fx-card{box-shadow:0 4px 14px rgba(11,42,91,.08)}
+.fx-ic{display:flex;flex:none}.fx-ic .ico{width:26px;height:26px;color:var(--fc)}
+.fx-tx{display:flex;flex-direction:column;min-width:0}
+.fx-lb{font-size:12.5px;font-weight:600;color:var(--v-tx2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fx-nv{display:flex;align-items:baseline;gap:8px;white-space:nowrap}
+.fx-nv b{font:700 20px "Bahnschrift","Segoe UI",sans-serif;color:var(--v-tx);font-variant-numeric:tabular-nums}
+.fx-nv i{width:1px;height:16px;background:var(--v-line2);align-self:center}
+.fx-nv em{font:700 15px "Bahnschrift","Segoe UI",sans-serif;font-style:normal;color:var(--fc)}
+.fx-card::after{content:"";position:absolute;top:50%;width:36px;height:2px;background:var(--fc);opacity:.75}
+.fx-card::before{content:"";position:absolute;top:50%;width:6px;height:6px;margin-top:-3px;border-radius:50%;background:var(--v-panel);border:2px solid var(--fc);z-index:1}
+.fx-l::after{left:100%}.fx-l::before{left:calc(100% + 30px)}
+.fx-r::after{right:100%}.fx-r::before{right:calc(100% + 30px)}
+@container (max-width:600px){
+  .fx-body{grid-template-columns:1fr 1fr;gap:12px}
+  .fx-donut{grid-column:1/-1;grid-row:1;justify-self:center;margin:6px 0 8px}
+  .fx-col{display:contents}
+  .fx-card::before,.fx-card::after{display:none}
+}
+
+/* ===== V 14.9.11 · DATA ===== */
+/* Modo Black: SHORTAGE, PENDIENTE, ENTREGADO y DEV sólo con su píldora suave; la celda queda con el fondo normal */
+html .tw .t td.deliv,html .tw .t td.devc,html .tw .t td.short,html .tw .t td.pendc,
+html[data-theme] .tw .t td.deliv,html[data-theme] .tw .t td.devc,html[data-theme] .tw .t td.short,html[data-theme] .tw .t td.pendc{background:transparent !important} /* V 14.9.17: también en White, solo la píldora */
+/* Encabezado: «Último cruce» (detalle de Entregas y ayuda al pasar el mouse) */
+.ptitle .dcru{cursor:help;border-bottom:1px dotted var(--v-line2)}
+/* Tarjetas más angostas y, en la misma fila, «Todas las filas | Pantalla completa» */
+.krow{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.krow .kpis{flex:0 1 auto;margin-bottom:0;grid-template-columns:repeat(5,minmax(118px,170px))}
+.krow .seg{margin-left:auto;flex:none}
+body.fullview .krow{margin-bottom:6px}
+@media (max-width:900px){.krow .kpis{flex:1 1 100%;grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* DATA · barra superior: «Último cruce» + nota «Sin guardar» en lugar de «Cruce de información» */
+.pg-t small.pg-cru{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pg-cru .pill{font-size:10.5px;padding:1px 8px;line-height:1.5}
+/* DATA · «Todas las filas» / «Pantalla completa» sólo con ícono, junto a la carpeta de trabajo */
+.top .vseg{margin-left:0}
+.vseg button{display:inline-flex;align-items:center;justify-content:center;padding:5px 9px !important}
+.vseg .ico{width:18px;height:18px}
+.vseg-fv{display:none}
+body.fullview .vseg-fv{display:inline-flex;margin-left:auto}
+/* DATA · una sola fila: tarjetas + botones de acción (ícono con nombre corto) */
+.krow{flex-wrap:wrap}
+.krow .dacts{margin-left:auto;display:flex;gap:10px;flex-wrap:wrap}
+.dact{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;width:82px;height:74px;padding:6px 4px;border:1px solid var(--v-line2);border-radius:12px;background:var(--v-elev);color:var(--v-tx);font:600 11.5px/1.1 "Segoe UI",sans-serif;cursor:pointer;transition:border-color .15s,color .15s,background .15s}
+.dact .ico{width:26px;height:26px}
+.dact:hover{border-color:var(--v-acc);color:var(--v-acc-h)}
+.dact.pri{background:var(--v-btn);border-color:var(--v-btn);color:var(--v-btn-ink)}
+.dact.pri:hover{background:var(--v-btn-h);border-color:var(--v-btn-h);color:var(--v-btn-ink)}
+.dact:focus-visible{outline:2px solid var(--v-acc);outline-offset:2px}
+
+/* ===== V 14.9.16 · Autoguardado: nota junto al título ===== */
+#asNote:empty{display:none}
+#asNote .as-p{white-space:nowrap}
+.as-top{display:inline-flex;align-items:center;margin-left:10px;position:relative;z-index:1}
+.as-top .pill{font-size:10.5px;padding:1px 8px;line-height:1.5}
+.pill.info.as-p{background:rgba(30,136,255,.16);color:#8FC3FF}
+.pill.bad.as-p{background:rgba(255,92,92,.16);color:#FF8A8A;border:0;font-family:inherit;cursor:pointer}
+.pill.bad.as-p:hover{background:rgba(255,92,92,.26)}
+html[data-theme="light"] .pill.info.as-p{background:#E3EEFF;color:#1B5FC2}
+html[data-theme="light"] .pill.bad.as-p{background:#FDE2E2;color:#B42318}
+html[data-theme="light"] .pill.bad.as-p:hover{background:#FBD0D0}
+
+/* ===== V 14.9.17 · DATA: píldora con contenedor y palomita de ID secuenciado ===== */
+html .t td .qp.num{font-family:var(--v-mono,Consolas,monospace);letter-spacing:.01em}
+html .t td.idok{cursor:default}
+html .t td.idok .idv{display:none}
+html .t td.idok .idc{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:99px;color:#FACC15;background:rgba(250,204,21,.14);vertical-align:middle}
+html[data-theme="light"] .t td.idok .idc{color:#B98900;background:#FFF4C2}
+html .t td.idok:hover .idv{display:inline}
+html .t td.idok:hover .idc{display:none}

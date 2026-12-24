@@ -60,6 +60,14 @@
   ICO.pen = sv('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>');
   ICO.eye = sv('<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>');
   ICO.val = ICO.check; ICO.seq = ICO.flow; ICO.dev = sv('<path d="M9 14l-4-4 4-4"/><path d="M5 10h11a4 4 0 0 1 0 8h-1"/>'); ICO.foleado = ICO.doc; ICO.cube = ICO.pulls; ICO.prod = ICO.trend;
+  // V 14.9.11: botones de DATA
+  ICO.print = sv('<path d="M7 8V3.5h10V8"/><rect x="3.5" y="8" width="17" height="8.5" rx="2"/><path d="M7 14h10v6.5H7z"/><path d="M17 11h.01"/>');
+  ICO.xls = sv('<path d="M6 3h8l4 4v6"/><path d="M14 3v4h4"/><path d="M6 3v18h7"/><path d="M8.5 10h6M8.5 13.5h4M8.5 17h3"/><path d="M18 15.5v5.5M15.5 18.5l2.5 2.5 2.5-2.5"/>');
+  ICO.ship = sv('<path d="M3.5 8L10 4.5 16.5 8v7.5L10 19l-6.5-3.5z"/><path d="M3.5 8L10 11.5 16.5 8M10 11.5V19"/><path d="M15 16h6M18.5 13.5L21 16l-2.5 2.5"/>');
+  ICO.upl = sv('<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M12 17v-6M9.5 13.5L12 11l2.5 2.5"/>');
+  ICO.rerun = sv('<path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v4.5h-4.5"/>');
+  ICO.rows = sv('<rect x="3.5" y="4.5" width="17" height="15" rx="1.8"/><path d="M3.5 9.5h17M3.5 14.5h17M9 9.5v10"/>');
+  ICO.full = sv('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>');
   const isLight = () => document.documentElement.dataset.theme === 'light';
   function setTheme(th) { document.documentElement.dataset.theme = th; try { localStorage.setItem('qorvex_theme', th); } catch (e) {} }
 
@@ -103,10 +111,10 @@
         <p class="muted">Firefox y Safari no permiten escribir sobre los archivos originales.</p></div>`;
       return;
     }
-    const dirty = S.planesDirty || S.pullsDirty || Object.values(S.dirty || {}).some(Boolean);
+    const dirty = App.autosave ? App.autosave.pending() : (S.planesEdit || S.pullsDirty || Object.values(S.dirty || {}).some(Boolean)); // V 14.9.16: solo ediciones reales
     const admin = App.auth.isAdmin(), u = App.auth.user(), mode = App.lock.mode(), canEd = App.lock.canEdit();
     const ALL = Object.fromEntries([...MODS, ...SEC].map(([k, t, d]) => [k, [t, d]]));
-    const dotOf = (k) => (k === 'pulls' && S.pullsDirty) || (k === 'planes' && S.planesDirty);
+    const dotOf = (k) => (k === 'pulls' && S.pullsDirty) || (k === 'planes' && S.planesEdit);
     const item = (k) => { const [t, d] = ALL[k], lk = locked(k); return `<button class="sd-it ${TAB === k ? "on" : ""} ${lk ? "qx-lock" : ""}" data-t="${k}" title="${t} · ${lk ? "Sin permiso · " : ""}${d}">${ICO[k] || ''}<span class="tx"><b>${t}</b><small>${d}</small></span>${dotOf(k) ? '<i class="dot">•</i>' : ''}</button>`; };
     const group = (name, keys) => `<div class="sd-g">${name}</div>${keys.filter(Boolean).map(item).join('')}`;
     const [pt, pd] = ALL[TAB] || ['', ''];
@@ -130,9 +138,10 @@
       </aside>
       <div class="mwrap">
         <header class="top slim">
-          <div class="pg-t"><b>${esc(pt)}</b><small>${esc(pd)}</small></div>
+          <div class="pg-t"><b>${esc(pt)}</b>${TAB === 'planes' && S.result ? `<small class="pg-cru"><span id="entInfo" class="dcru" title="${esc(dataTip())}">Último cruce: ${App.fDT(S.result.stats.ran)}</span><span id="asNote">${App.autosave ? App.autosave.html() : ''}</span></small>` : `<small>${esc(pd)}</small>`}</div>${TAB === 'planes' && S.result ? '' : `<span id="asNote" class="as-top">${App.autosave ? App.autosave.html() : ''}</span>`}
           <span class="sp"></span>
           ${S.dir ? `<div class="chip" title="Carpeta de trabajo">📁 ${esc(S.dir.name)}</div>` : ''}
+          ${TAB === 'planes' && S.result ? viewSeg() : ''}
           ${u ? `<div class="chip qx-user" title="Usuario activo"><span class="ic" aria-hidden="true">👤</span><b>${esc(u.name)}</b><span class="rl">${App.cfg.isMaster() ? '👑 Admin master' : esc(App.auth.roleTxt(App.auth.roleNow()))}</span></div>` : ''}
           <button type="button" class="qx-thb" data-tsw title="${document.documentElement.dataset.theme === 'light' ? 'Modo Black' : 'Modo White'}" aria-label="${document.documentElement.dataset.theme === 'light' ? 'Cambiar a modo Black' : 'Cambiar a modo White'}"><svg class="sun" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="6.2" fill="currentColor"/><g stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M16 3.5v3.2M16 25.3v3.2M3.5 16h3.2M25.3 16h3.2M7.2 7.2l2.2 2.2M22.6 22.6l2.2 2.2M7.2 24.8l2.2-2.2M22.6 9.4l2.2-2.2"/></g></svg><svg class="moon" viewBox="0 0 32 32" aria-hidden="true"><path d="M19.5 6.5a10 10 0 1 0 6 16.9A11.5 11.5 0 0 1 19.5 6.5z" fill="currentColor"/><path d="M23 7.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z" fill="currentColor"/></svg></button>
           ${S.dir ? `<button class="btn ghost qx-sync ${SYNC.on ? 'spin' : ''}" id="bSync" title="Sincronizar: leer Validación, Secuencia, Devoluciones y Entregas nuevas de la carpeta y rehacer el cruce" aria-label="Sincronizar">${ICO.sync}</button>` : ''}
@@ -149,7 +158,7 @@
     if ($('#bSave')) $('#bSave').onclick = saveDialog;
     if ($('#bSync')) $('#bSync').onclick = syncNow;
     if ($('#bLegal')) $('#bLegal').onclick = (e) => { e.preventDefault(); App.legal.open(); };
-    if ($('#bMode')) $('#bMode').onclick = async () => { if (App.lock.canEdit() && (S.planesDirty || S.pullsDirty || Object.values(S.dirty || {}).some(Boolean)) && !(await App.confirmBox('Cambiar de modo', '<p>Hay cambios sin guardar. Si cambias de modo se pierden.</p>', 'Cambiar de todos modos', 'danger'))) return; await App.lock.release(); await App.lock.enter(); };
+    if ($('#bMode')) $('#bMode').onclick = async () => { if (App.lock.canEdit() && (App.autosave ? App.autosave.pending() : (S.planesEdit || S.pullsDirty || Object.values(S.dirty || {}).some(Boolean))) && !(await App.confirmBox('Cambiar de modo', '<p>Hay cambios sin guardar. Si cambias de modo se pierden.</p>', 'Cambiar de todos modos', 'danger'))) return; await App.lock.release(); await App.lock.enter(); };
     if ($('#bOut')) $('#bOut').onclick = () => App.lock.salir(); // V 14.9: pregunta Guardar · Salir sin guardar · Cancelar y vuelve al inicio de sesión
     $('#bHome').onclick = () => go('home');
     $$('[data-tsw]').forEach((b) => (b.onclick = () => { setTheme(isLight() ? 'dark' : 'light'); render(); })); // V 14.5: un solo botón (sol / luna) para Black y White
@@ -160,7 +169,7 @@
 
   async function guardDirty() {
     const S = App.S;
-    if (!S.planesDirty && !S.pullsDirty) return true;
+    if (!S.planesEdit && !S.pullsDirty) return true;
     return App.confirmBox('Cambios sin guardar', '<p>Hay cambios que aún no se guardan en los Excel. Si continúas se perderán.</p>', 'Continuar sin guardar', 'danger');
   }
 
@@ -190,7 +199,7 @@
           <div class="fh"><b>${r.t}</b><span class="tag w">se actualiza</span></div>
           ${L ? `<div class="fi">✓ <b>${esc(L.name)}</b> · hoja <b>${esc(L.sheet)}</b> · ${fmtN(L.t.rows.length)} jobs · modificado ${App.fDT(L.lastModified)}</div>` : `<div class="fi muted">${S.roleFile.planes ? `${esc(S.roleFile.planes)} · sin cargar` : 'Aún no hay Planes de trabajo en la carpeta'}</div>`}
           <div class="fi muted small">Columnas por posición: A AOR · B Job · C LS · D Cia · … · Q Status · R Start Date</div>
-          <div class="frow">${S.planesDirty ? '<span class="pill warn">Cambios sin guardar</span>' : ''}<span class="sp"></span><button class="btn sm primary" data-planes="1">Cargar Planes</button></div>
+          <div class="frow">${S.planesEdit ? '<span class="pill warn">Cambios sin guardar</span>' : ''}<span class="sp"></span><button class="btn sm primary" data-planes="1">Cargar Planes</button></div>
         </div>`;
         if (r.txt) {
           const devs = L ? [L, ...(S.X[r.k] || [])] : [], fl = (App.cap.files[r.k] || []);
@@ -236,7 +245,7 @@
     $$('[data-planes]').forEach((b) => (b.onclick = () => guardDirty().then((ok) => ok && App.planesDialog())));
     $$('[data-reload]').forEach((b) => (b.onclick = async () => {
       const role = b.dataset.reload, r = App.ROLES.find((x) => x.k === role);
-      const pend = (S.dirty || {})[role] || (role === 'pulls' && S.pullsDirty) || (role === 'planes' && S.planesDirty);
+      const pend = (S.dirty || {})[role] || (role === 'pulls' && S.pullsDirty) || (role === 'planes' && S.planesEdit);
       if (pend && !(await App.confirmBox('Actualizar archivo', `<p>${esc(r.t)} tiene cambios sin guardar. Si lo actualizas desde el disco se perderán.</p>`, 'Actualizar de todos modos', 'danger'))) return;
       try {
         await App.busy(`Leyendo ${S.roleFile[role] || r.t}…`, async () => { await App.refreshList(); await App.loadRole(role); });
@@ -292,6 +301,10 @@
     return { rows, rangeErr };
   }
 
+  /** V 14.9.11: detalle de Entregas y ayuda de edición (tooltip de «Último cruce») */
+  const dataTip = () => `${App.ent.info()}\nSe muestran como ENTREGADO los IDs de ${App.ent.NAME} (opción 1, hoja Form1) y los entregados en QORVEX (opción 2, Entregar contenedores). Pasa el mouse sobre la celda para ver la fecha.\nDoble clic en una celda para editarla.`;
+  /** Íconos «Todas las filas» / «Pantalla completa» */
+  const viewSeg = () => `<div class="seg vseg" title="Forma de ver la tabla"><button data-v="list" class="${PF.view !== 'all' ? 'on' : ''}" title="Todas las filas" aria-label="Todas las filas">${ICO.rows}</button><button data-v="all" class="${PF.view === 'all' ? 'on' : ''}" title="Pantalla completa" aria-label="Pantalla completa">${ICO.full}</button></div>`;
   function vPlanes() {
     const S = App.S, m = $('#main');
     if (!App.ready()) {
@@ -311,11 +324,8 @@
     const nSame = R ? R.rows.filter((x) => x.cambios === 'Sin cambios').length : 0;
     m.innerHTML = `
       <div class="pfix">
-      <div class="ptitle"><h1>DATA <small>Cruce de información</small></h1><span class="muted">${R ? `Cruce ejecutado ${App.fDT(R.stats.ran)}${S.planesDirty ? ' · <b class="pend">sin guardar en Excel</b>' : ' · guardado'}` : 'El cruce aún no se ejecuta'}</span>
-        ${R ? `<span class="muted small entinfo" id="entInfo" title="Se muestran como ENTREGADO los IDs de ${App.ent.NAME} (opción 1, hoja Form1) y los entregados en QORVEX (opción 2, Entregar contenedores). Pasa el mouse sobre la celda para ver la fecha.">${esc(App.ent.info())}</span>` : ''}
-        <span class="sp"></span>${R ? `<span class="muted small">Doble clic en una celda para editarla</span>${S.edits.length ? `<span class="pill warn">${fmtN(S.edits.length)} edición(es) sin guardar</span>` : ''}<button class="btn" id="bPrint">🖨 Imprimir hoja de secuencia</button><button class="btn" id="bExp">Exportar a Excel</button>${App.entc && App.entc.can() ? `<button class="btn" id="bEntc" title="Opción 2 de entrega (la opción 1 sigue siendo ${App.ent.NAME}): escanea etiquetas activas y quedan como ENTREGADO">⇥ Entregar contenedores</button>` : ''}` : ''}<button class="btn" id="bPlanes" title="Reconectar o seleccionar Planes">Cargar Planes</button><button class="btn primary" id="bRun">${R ? 'Volver a ejecutar' : 'Ejecutar cruce'}</button></div>
-      ${R ? `<div class="kpis" id="kpis"></div>
-      <div class="filters">
+      <div class="krow">${R ? '<div class="kpis" id="kpis"></div>' : '<span class="muted">El cruce aún no se ejecuta</span>'}<div class="dacts">${R ? `<button class="dact" id="bPrint" title="Imprimir hoja de secuencia">${ICO.print}<span>Imprimir</span></button><button class="dact" id="bExp" title="Exportar a Excel">${ICO.xls}<span>Exportar</span></button>${App.entc && App.entc.can() ? `<button class="dact" id="bEntc" title="Entregar contenedores · opción 2 de entrega (la opción 1 sigue siendo ${App.ent.NAME}): escanea etiquetas activas y quedan como ENTREGADO">${ICO.ship}<span>Entregar</span></button>` : ''}` : ''}<button class="dact" id="bPlanes" title="Cargar Planes: reconectar o seleccionar">${ICO.upl}<span>Cargar plan</span></button><button class="dact pri" id="bRun" title="${R ? 'Volver a ejecutar el cruce' : 'Ejecutar el cruce'}">${ICO.rerun}<span>${R ? 'Actualizar' : 'Ejecutar'}</span></button></div></div>
+      ${R ? `      <div class="filters">
         <input class="input grow" id="fq" placeholder="Buscar job, AOR o contenedor" value="${esc(PF.q)}">
         <div class="rng"><span>Jobs</span><input class="input" id="ff" placeholder="del job" value="${esc(PF.from)}" inputmode="numeric"><span>al</span><input class="input" id="ft" placeholder="al job" value="${esc(PF.to)}" inputmode="numeric"></div>
         <select class="input" id="fc"><option value="">Cia: todas</option>${cias.map((c) => `<option ${PF.cia === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
@@ -326,7 +336,7 @@
         <select class="input" id="fch" title="Cambios en la última carga del plan"><option value="">Cambios: todos</option><option value="chg" ${PF.cambios === 'chg' ? 'selected' : ''}>Con cambios (${fmtN(nChg)})</option><option value="new" ${PF.cambios === 'new' ? 'selected' : ''}>Nuevos (${fmtN(nNew)})</option><option value="same" ${PF.cambios === 'same' ? 'selected' : ''}>Sin cambios (${fmtN(nSame)})</option></select>
         <label class="chk"><input type="checkbox" id="fa" ${PF.alert ? 'checked' : ''}> Con alerta</label>
         <button class="btn sm" id="fr">Quitar filtros</button>
-        <div class="seg" title="Forma de ver la tabla"><button data-v="list" class="${PF.view !== 'all' ? 'on' : ''}">Todas las filas</button><button data-v="all" class="${PF.view === 'all' ? 'on' : ''}">Pantalla completa</button></div>
+        <span class="vseg-fv">${viewSeg()}</span>
       </div>` : ''}
       </div>
       ${R ? '<div class="tw fit" id="tw"></div><div class="pager" id="pg"></div>' : `<div class="empty">Presiona <b>Ejecutar cruce</b> para llenar las columnas 5 a 20 con los datos de Validación y Secuencia.<br><span class="muted small">Nada se escribe en el Excel hasta que presiones “Guardar en Excel”.</span></div>`}`;
@@ -420,8 +430,8 @@
     $('#fa').onchange = (e) => { PF.alert = e.target.checked; re(); };
     $$('.seg [data-v]').forEach((b) => (b.onclick = () => { PF.view = b.dataset.v; setFull(PF.view === 'all'); render(); }));
     $('#fr').onclick = () => { Object.assign(PF, PF0()); render(); };
-    App.ent.onChange = () => { if (TAB !== 'planes' || !$('#tw')) return; PF._scroll = $('#tw').scrollTop; draw(); if ($('#entInfo')) $('#entInfo').textContent = App.ent.info(); };
-    if (App.ent.stale()) App.ent.load(!App.ent.state.at).then((ch) => { if (ch) App.ent.onChange(); else if ($('#entInfo')) $('#entInfo').textContent = App.ent.info(); }).catch(() => {});
+    App.ent.onChange = () => { if (TAB !== 'planes' || !$('#tw')) return; PF._scroll = $('#tw').scrollTop; draw(); if ($('#entInfo')) $('#entInfo').title = dataTip(); };
+    if (App.ent.stale()) App.ent.load(!App.ent.state.at).then((ch) => { if (ch) App.ent.onChange(); else if ($('#entInfo')) $('#entInfo').title = dataTip(); }).catch(() => {});
     draw();
   }
 
@@ -478,17 +488,51 @@
     } catch (e) { toast(`No se pudo exportar: ${e.message}`, 'err', 6000); }
   }
 
-  /** Libro nuevo con las columnas de Planes (mismos encabezados del archivo) */
+  /** V 14.9.11: estado de entrega de una celda, en el mismo orden que DATA (cellHtml):
+      entrega por job → foleado → devolución (si no se entregó) → entregado (Entregas.xlsx o Entregar contenedores) */
+  function deliveryOf(x, k) {
+    const v = x.out[k], j = (a) => a.filter(Boolean).join(' · ');
+    const when = (f, h) => [f, String(h || '').slice(0, 5)].filter(Boolean).join(' '); // «24/12/2026 11:05»
+    const ej = x.entj && x.entj[k];
+    if (ej) return { st: 'Entregado', note: j([`Entrega por job ${when(ej.fecha, ej.hora)}`.trim(), ej.name, ej.dev, ej.motivo ? `motivo: ${ej.motivo}` : '']) };
+    if (App.isBlank(v) || v === App.motor.SHORT || v === App.motor.PEND) return null;
+    const fl = x.fol && x.fol[k];
+    if (fl) return { st: 'Foleado', note: j(['Foleado', fl.folio ? `folio ${fl.folio}` : '', fl.fecha, fl.entrega ? `Entrega: ${fl.entrega}` : '', fl.recibe ? `Recibe: ${fl.recibe}` : '']) };
+    const en = DELIV.has(k) && App.ent && App.ent.get(v);
+    const dv = x.dev && x.dev[k];
+    if (dv && !en) return { st: 'Devuelto', note: j([`Devolución de línea ${when(dv.fecha, dv.hora)}`.trim(), dv.name, dv.dev]) };
+    if (en) return { st: 'Entregado', note: j([`Entregado ${en.fecha || ''}`.trim(), en.name, en.app ? en.com : App.ent.NAME, en.app ? '' : en.com]) };
+    return null;
+  }
+  /** Columnas de entrega por componente (según su celda Sec) */
+  const ENT_COLS = [['secBcm', 'Entrega BCM'], ['secCluster', 'Entrega Cluster'], ['secSwGde', 'Entrega Switch Gde'], ['secSwCh', 'Entrega Switch Ch'], ['secKey', 'Entrega Llaves']];
+  const ENT_STY = {
+    Entregado: { fill: { patternType: 'solid', fgColor: { rgb: 'D7F5E3' } }, font: { color: { rgb: '0F7A43' }, bold: true } },
+    Foleado: { fill: { patternType: 'solid', fgColor: { rgb: 'DBEAFE' } }, font: { color: { rgb: '1E40AF' }, bold: true } },
+    Devuelto: { fill: { patternType: 'solid', fgColor: { rgb: 'EDE4FB' } }, font: { color: { rgb: '6B21A8' }, bold: true } },
+    Pendiente: { fill: { patternType: 'solid', fgColor: { rgb: 'FFE9B8' } }, font: { color: { rgb: '8A5300' }, bold: true } },
+  };
+
+  /** Libro nuevo con las columnas de Planes (mismos encabezados del archivo) + columnas de entrega por componente */
   function buildExport(list) {
     const P = App.S.L.planes, SH = App.motor.SHORT;
-    const head = COLS.map(([k, t]) => { if (k === 'cambios') return t; const h = P.t.headers[P.t.cols[k]]; return h == null || String(h).trim() === '' ? t : h; });
+    const head = COLS.map(([k, t]) => { if (k === 'cambios') return t; const h = P.t.headers[P.t.cols[k]]; return h == null || String(h).trim() === '' ? t : h; }).concat(ENT_COLS.map(([, t]) => t));
     const ws = XLSX.utils.aoa_to_sheet([head]);
     const red = { fill: { patternType: 'solid', fgColor: { rgb: 'F9D4D4' } }, font: { color: { rgb: '9B2C2C' }, bold: true } };
-    head.forEach((_, c) => { ws[XLSX.utils.encode_cell({ r: 0, c })].s = { font: { bold: true, color: { rgb: 'FFFFFF' } }, fill: { patternType: 'solid', fgColor: { rgb: '0E2A40' } } }; });
-    list.forEach((x, i) => COLS.forEach(([k], c) => {
-      const v = k === 'cambios' ? (x.cambios || '') : BASE.includes(k) ? x.base[k] : x.out[k];
-      App.xl.setCell(ws, i + 1, c, v, App.motor.styleOf(v), x.alert[k] ? `⚠ ${x.alert[k]}` : null, k === 'start' && typeof v === 'number' ? 'dd/mm/yyyy' : null);
-    }));
+    head.forEach((_, c) => { ws[XLSX.utils.encode_cell({ r: 0, c })].s = { font: { bold: true, color: { rgb: 'FFFFFF' } }, fill: { patternType: 'solid', fgColor: { rgb: c >= COLS.length ? '0F5132' : '0E2A40' } } }; });
+    list.forEach((x, i) => {
+      COLS.forEach(([k], c) => {
+        const v = k === 'cambios' ? (x.cambios || '') : BASE.includes(k) ? x.base[k] : x.out[k];
+        const dl = DELIV.has(k) ? deliveryOf(x, k) : null; // la celda conserva su ID; se pinta y lleva nota con el detalle
+        const note = [x.alert[k] ? `⚠ ${x.alert[k]}` : '', dl ? dl.note : ''].filter(Boolean).join('\n');
+        App.xl.setCell(ws, i + 1, c, v, dl ? ENT_STY[dl.st] : App.motor.styleOf(v), note || null, k === 'start' && typeof v === 'number' ? 'dd/mm/yyyy' : null);
+      });
+      ENT_COLS.forEach(([k], j) => {
+        const v = x.out[k], dl = deliveryOf(x, k);
+        const st = dl ? dl.st : App.isBlank(v) ? '' : 'Pendiente'; // sin Sec (el job no lleva ese componente): vacía
+        App.xl.setCell(ws, i + 1, COLS.length + j, st, st ? ENT_STY[st] : null, null, null);
+      });
+    });
     ws['!cols'] = head.map((h) => ({ wch: Math.max(10, String(h).length + 2) }));
     ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: list.length, c: head.length - 1 } }) };
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Planes');
@@ -523,13 +567,20 @@
     if (k === 'start' && typeof v === 'number') return `<td>${App.fSerial(v)}</td>`;
     const en = DELIV.has(k) && v != null && v !== '' && App.ent && App.ent.get(v);
     const ej = x.entj && x.entj[k];
-    if (ej) return `<td class="deliv entj" title="Entrega por job · ${esc(ej.fecha || '')} ${esc(String(ej.hora || '').slice(0, 5))}${ej.name ? ` · ${esc(ej.name)}` : ''} · ${esc(ej.dev)}${ej.motivo ? ` · ${esc(ej.motivo)}` : ''}${v != null && v !== '' && v !== App.motor.SHORT ? ` · caja ${esc(show(v))}` : ''}">${'<span class="qp">ENTREGADO</span>'}</td>`;
+    if (ej) return `<td class="deliv entj" title="Entrega por job · ${esc(ej.fecha || '')} ${esc(String(ej.hora || '').slice(0, 5))}${ej.name ? ` · ${esc(ej.name)}` : ''} · ${esc(ej.dev)}${ej.motivo ? ` · ${esc(ej.motivo)}` : ''}${v != null && v !== '' && v !== App.motor.SHORT ? ` · caja ${esc(show(v))}` : ''}">${v != null && v !== '' && v !== App.motor.SHORT ? `<span class="qp num">${esc(show(v))}</span>` : '<span class="qp">ENTREGADO</span>'}</td>`;
     const fl = x.fol && x.fol[k];
     if (fl) return `<td class="deliv entj" title="Material foleado · ${esc(fl.folio)} · ${esc(fl.fecha)} · Entrega: ${esc(fl.entrega)} · Recibe: ${esc(fl.recibe)}"><span class="qp">${esc(show(v))}</span></td>`;
     const dv = x.dev && x.dev[k];
     if (dv && !en) return `<td class="devc" title="Devolución de línea · caja ${esc(show(v))} · ${esc(dv.fecha || '')} ${esc(String(dv.hora || '').slice(0, 5))}${dv.name ? ` · ${esc(dv.name)}` : ''} · ${esc(dv.dev)}"><span class="qp">${esc(show(v))} · DEV</span></td>`;
-    if (en) return `<td class="deliv" title="${esc(show(v))} · Entregado ${esc(en.fecha)}${en.name ? ` · ${esc(en.name)}` : ''}${en.com ? ` · ${esc(en.com)}` : ''}">${'<span class="qp">ENTREGADO</span>'}</td>`;
+    if (en) return `<td class="deliv" title="${esc(show(v))} · Entregado ${esc(en.fecha)}${en.name ? ` · ${esc(en.name)}` : ''}${en.com ? ` · ${esc(en.com)}` : ''}"><span class="qp num">${esc(show(v))}</span></td>`; // V 14.9.17: la píldora verde muestra el contenedor
     const al = x.alert[k], mv = x.moved && x.moved[k];
+    // V 14.9.17: ID ya secuenciado (su Sec tiene contenedor) → palomita amarilla; el número aparece al pasar el cursor
+    if (!al && !mv && v != null && v !== '' && /^id[A-Z]/.test(k) && k !== 'idArnes') {
+      const sk = 'sec' + k.slice(2), sv = x.out[sk];
+      if ((sv != null && sv !== '' && sv !== App.motor.SHORT && sv !== App.motor.PEND) || (x.entj && x.entj[sk])) {
+        return `<td class="idok" title="${esc(show(v))} · ya secuenciado"><span class="idv">${esc(show(v))}</span><span class="idc" aria-label="Secuenciado"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M3.2 8.4l3 3 6.6-6.8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span></td>`;
+      }
+    }
     return `<td${mv ? ` class="mvd" title="${esc(App.mov.title(mv))}"` : ''}>${esc(show(v))}${mv ? ' <span class="mvi" aria-label="Cambio de contenedor">↪</span>' : ''}${al ? ` <span class="al" title="${esc(al)}">⚠</span>` : ''}</td>`;
   }
 
@@ -626,5 +677,5 @@
     $('#devToInv').onclick = () => { go('inv'); };
   }
 
-  App.ui = { render, go, showResults, exportDialog, saveDialog, guardDirty, cellHtml: (x, k) => cellHtml(x, k), ICO, isLight, COLS, BASE };
+  App.ui = { tab: () => TAB, render, go, showResults, exportDialog, saveDialog, guardDirty, cellHtml: (x, k) => cellHtml(x, k), ICO, isLight, COLS, BASE };
 })(window.App);

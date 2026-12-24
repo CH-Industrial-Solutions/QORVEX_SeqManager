@@ -178,7 +178,7 @@
     if (clash.length) {
       const pick = await App.modal({ title: 'Cambios en las mismas filas', body: `<p>Otra PC cambió <b>${App.fmtN(clash.length)}</b> fila(s) del Planes que tú también cambiaste (por ejemplo, job <b>${App.esc(clash[0].d.row[1])}</b>).</p><p>¿Qué datos del plan se quedan en esas filas?</p>`,
         buttons: [{ t: 'Cancelar', v: null }, { t: 'Los de la carpeta', v: 'disk' }, { t: 'Los míos', cls: 'primary', v: 'mine' }] });
-      if (!pick) return { ok: false, msg: 'Guardado cancelado.' };
+      if (!pick) return { ok: false, clash: true, msg: 'Guardado cancelado: hay filas que también cambió otra PC.' };
       if (pick === 'disk') take.push(...clash);
     }
     // Se toman los datos del plan de la carpeta (AOR, JOB, LS, Cia, Status, Start Date) y se recalcula el cruce
@@ -404,7 +404,7 @@
   function execute(silent) {
     if (!ready()) return toast(S.L.planes ? 'Primero carga Validación y Secuencia' : 'Primero carga Planes (botón “Cargar Planes” en DATA)', 'warn');
     S.result = runCruce();
-    S.planesDirty = true;
+    S.planesDirty = true;   // el cruce puede diferir del archivo: el autoguardado lo compara y lo escribe sin avisar (no cuenta como «Sin guardar»)
     if (!silent) toast(`Cruce ejecutado: ${App.fmtN(S.result.rows.length)} filas`, 'ok');
   }
 
@@ -493,16 +493,20 @@
   }
 
   /* ---------- Guardado directo en los originales ---------- */
-  async function save(targets, doBackup) {
+  /** opts.quiet: sin pantalla de espera ni ventana de resultados (autoguardado y Ctrl + S).
+      doBackup: true/false, o función (nombre de archivo) → true/false para decidir archivo por archivo */
+  async function save(targets, doBackup, opts = {}) {
     if (!App.lock.need()) return [];
     const results = [];
+    const bkOf = (name) => (typeof doBackup === 'function' ? !!doBackup(name) : !!doBackup);
+    const run = opts.quiet ? (msg, fn) => fn() : App.busy;
     // Primero las fuentes y al final Planes, para que Planes refleje lo ya guardado
     targets = ['val', 'seq', 'pulls', 'planes'].filter((r) => targets.includes(r));
-    await App.busy('Validando y guardando…', async () => {
+    await run('Validando y guardando…', async () => {
       // 0) Correcciones a capturas de tabletas → Correcciones_Motor.xlsx (los archivos _TAB no se tocan)
       let corrOk = false;
       if ((targets.includes('val') || targets.includes('seq')) && App.corr.count()) {
-        const cr = await App.corr.save(doBackup);
+        const cr = await App.corr.save(bkOf(App.corr.NAME));
         if (cr) { results.push(cr); corrOk = cr.ok; if (cr.ok) S.edits = S.edits.filter((x) => !x.corr); }
       }
       for (const role of targets) {
@@ -525,7 +529,7 @@
         const res = { role, name: F.name, ok: false, msg: '', backup: '' };
         try {
           // 1) ¿Alguien modificó el archivo desde que se cargó? (Planes TXT: fila por fila con ID y huella, no por fecha)
-          if (F.ptxt) { const ck = await planesCheck(F); if (!ck.ok) throw new Error(ck.msg); if (ck.took) res.took = ck.took; }
+          if (F.ptxt) { const ck = await planesCheck(F); if (!ck.ok) { res.clash = !!ck.clash; throw new Error(ck.msg); } if (ck.took) res.took = ck.took; }
           else {
             const lm = await App.fs.lastModified(F.handle);
             if (lm !== F.lastModified) throw new Error('El archivo se modificó fuera de esta página después de cargarlo. Vuelve a cargar los archivos para no perder esos cambios.');
@@ -535,7 +539,7 @@
           // 3) Construir y verificar el contenido nuevo antes de tocar el disco
           const bytes = role === 'planes' ? (F.ptxt ? buildPlanesTxt() : buildPlanes()) : role === 'pulls' ? buildPulls() : buildSource(role, F);
           // 4) Respaldo opcional del contenido actual del original
-          if (doBackup) { const cur = await App.fs.readFile(F.handle); res.backup = await App.fs.backup(S.dir, F.name, cur.bytes); }
+          if (bkOf(F.name)) { const cur = await App.fs.readFile(F.handle); res.backup = await App.fs.backup(S.dir, F.name, cur.bytes); }
           // 5) Reemplazar el original
           await App.fs.writeFile(F.handle, bytes);
           res.written = true; F.dirty = false; reload = true;
@@ -575,8 +579,7 @@
        }
       }
     });
-    App.ui.render();
-    App.ui.showResults(results);
+    if (!opts.quiet) { App.ui.render(); App.ui.showResults(results); }
     return results;
   }
 
