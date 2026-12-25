@@ -205,7 +205,7 @@
           const devs = L ? [L, ...(S.X[r.k] || [])] : [], fl = (App.cap.files[r.k] || []);
           return `<div class="fcard ${L ? 'ok' : ''}">
           <div class="fh"><b>${r.t}</b><span class="tag w">TXT de las tabletas</span></div>
-          <div class="fi muted small">Lee todos los <b>${window.QXfiles ? window.QXfiles.FOLDER[App.cap.PRE[r.k]] + '\\' : ''}${App.cap.PRE[r.k]}_USUARIO_aaaa-mm.txt</b> (uno por No. de empleado y mes) y los de versiones anteriores (TAB1, TAB2…). El Motor solo agrega en los de MOTOR.</div>
+          <div class="fi muted small">Lee todos los <b>${window.QXfiles ? window.QXfiles.FOLDER[App.cap.PRE[r.k]] + '\\' : ''}${App.cap.PRE[r.k]}_USUARIO_aaaa-mm.txt</b> (uno por No. de empleado y mes) y los de versiones anteriores (TAB1, TAB2…). El Manager solo agrega en los de MOTOR.</div>
           ${L ? `<div class="ftw"><table class="t mini ftab"><thead><tr><th>Usuario / equipo</th><th>Archivo</th><th>Registros</th></tr></thead><tbody>
             ${devs.filter((x) => x.dev !== App.cap.MOTOR || x.files.length || x.t.rows.length).map((x) => `<tr><td><b>${esc(x.dev)}</b></td><td class="small">${x.files.map((n) => { const f = fl.find((y) => y.name === n); return `${esc(n)}${f ? ` <span class="muted">${fmtN(f.n)} líneas</span>` : ''}`; }).join('<br>') || '<span class="muted">—</span>'}${x.files.length ? `<span class="muted">Modificado ${App.fDT(x.lastModified)}</span>` : ''}</td><td class="num">${fmtN(x.t.rows.length)}${x.dirty ? ' <span class="pill warn">+ sin guardar</span>' : ''}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">Aún no hay capturas en TXT.</td></tr>'}
           </tbody></table></div>` : '<div class="fi muted">Se leen al presionar <b>Cargar archivos</b>.</div>'}

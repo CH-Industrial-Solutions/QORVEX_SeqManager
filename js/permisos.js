@@ -26,7 +26,7 @@
     ['usuarios', 'Usuarios', 'Aprobar registros, dar de alta, roles y contraseñas'],
     ['config', 'Resto de la configuración', 'Etiquetas, reportes, logos, seguridad y respaldo'],
   ];
-  /* V 14.9: módulos de Motor, funciones de Mobile y acciones sensibles. De fábrica todos los roles abren
+  /* V 14.9: módulos de Manager, funciones de Mobile y acciones sensibles. De fábrica todos los roles abren
      todos los módulos y funciones (como antes); las acciones sensibles conservan quién las podía hacer. */
   const MOTOR = [
     ['m_planes', 'DATA', 'Cruce de información'], ['m_dash', 'DASHBOARD', 'Material disponible'], ['m_inv', 'INVENTARIO', 'Confirmación física'],
@@ -43,10 +43,10 @@
   const ACC = [
     ['a_anular', 'Anular etiquetas', 'Anular etiquetas ya generadas'], ['a_reimp', 'Reimprimir etiquetas', 'Volver a imprimir una etiqueta'],
     ['a_del', 'Eliminar registros', 'Borrar filas capturadas (las de otros además piden «Editar la captura de todos»)'],
-    ['a_xls', 'Exportar a Excel', 'Descargar registros y reportes en Excel'], ['a_entregar', 'Entregar contenedores', 'Motor: entregar contenedores · Mobile: cancelar entregas de otros'],
+    ['a_xls', 'Exportar a Excel', 'Descargar registros y reportes en Excel'], ['a_entregar', 'Entregar contenedores', 'Manager: entregar contenedores · Mobile: cancelar entregas de otros'],
   ];
   /** Grupos para las tablas: [clave, título, lista, programas donde aplica] */
-  const GROUPS = [['cfg', 'Configuración', PERMS, ['motor', 'mobile']], ['motor', 'Módulos de Motor', MOTOR, ['motor']], ['mobile', 'Funciones de Mobile', MOBILE, ['mobile']], ['acc', 'Acciones sensibles', ACC, ['motor', 'mobile']]];
+  const GROUPS = [['cfg', 'Configuración', PERMS, ['motor', 'mobile']], ['motor', 'Módulos de Manager', MOTOR, ['motor']], ['mobile', 'Funciones de Mobile', MOBILE, ['mobile']], ['acc', 'Acciones sensibles', ACC, ['motor', 'mobile']]];
   const ALL = [...PERMS, ...MOTOR, ...MOBILE, ...ACC];
   const KEYS = ALL.map((p) => p[0]);
   const NAME = Object.fromEntries(ALL.map((p) => [p[0], p[1]]));

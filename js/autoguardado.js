@@ -1,5 +1,5 @@
 /* ===================== V 14.9.16 · Autoguardado + Ctrl + S =====================
-   · «Sin guardar» solo cuando hay ediciones hechas en el Motor (celdas, capturas integradas,
+   · «Sin guardar» solo cuando hay ediciones hechas en el Manager (celdas, capturas integradas,
      correcciones, duplicados, Pulls). El cruce solo NO cuenta.
    · El cruce se guarda solo: se compara fila por fila (huella) con Planes_Generales.txt;
      si cambió se escribe sin avisar, si no cambió no se toca el archivo.
@@ -18,7 +18,7 @@
   const hhmm = (t) => { const d = new Date(t); return `${App.pad(d.getHours())}:${App.pad(d.getMinutes())}`; };
   const corrN = (k) => (App.corr && App.corr.count ? App.corr.count(k) : 0);
 
-  /** Ediciones reales hechas en el Motor (lo que se muestra como «Sin guardar») */
+  /** Ediciones reales hechas en el Manager (lo que se muestra como «Sin guardar») */
   function pending() {
     const s = S(); if (!s) return false;
     return !!(s.planesEdit || s.pullsDirty || (s.dirty && (s.dirty.val || s.dirty.seq)) || corrN());

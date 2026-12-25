@@ -71,7 +71,7 @@
       try {
         if (!(await App.fs.ensurePermission(dir))) throw new Error('No se autorizó la escritura en la carpeta');
         const sh = App.cfg.shiftAt ? App.cfg.shiftAt(Date.now()) : null;
-        const f = await window.QXentc.cancel(dir, me.emp, d, { turno: sh ? sh.n : '', emp: me.emp, name: me.name, sup: '', dev: window.QXfiles.device().label, src: 'Motor', motivo: why });
+        const f = await window.QXentc.cancel(dir, me.emp, d, { turno: sh ? sh.n : '', emp: me.emp, name: me.name, sup: '', dev: window.QXfiles.device().label, src: 'Manager', motivo: why });
         toast(`Entrega de ${d.cont} cancelada · ${f}`, 'ok', 6000);
         try { await App.ent.load(true); } catch (e) { /* sigue */ }
         if (typeof App.ent.onChange === 'function') App.ent.onChange();
@@ -110,7 +110,7 @@
         const late = list.filter((r) => window.QXentc.check(r.cont, idx, App.ent.getXl).err);
         if (late.length) { toast(`Ya se entregaron en otro equipo: ${late.map((r) => r.cont).join(', ')}. Se quitaron de la lista.`, 'warn', 8000); late.forEach((r) => list.splice(list.indexOf(r), 1)); draw(); return false; }
         const sh = App.cfg.shiftAt ? App.cfg.shiftAt(Date.now()) : null;
-        const f = await window.QXentc.save(dir, me.emp, list, { turno: sh ? sh.n : '', emp: me.emp, name: me.name, sup: '', dev: window.QXfiles.device().label, src: 'Motor', com: $('#ecCom', el).value.trim() });
+        const f = await window.QXentc.save(dir, me.emp, list, { turno: sh ? sh.n : '', emp: me.emp, name: me.name, sup: '', dev: window.QXfiles.device().label, src: 'Manager', com: $('#ecCom', el).value.trim() });
         toast(`Entrega registrada: ${list.length} contenedor(es) · ${f}`, 'ok', 6000);
         try { await App.ent.load(true); } catch (e) { /* sigue */ }
         if (typeof App.ent.onChange === 'function') App.ent.onChange();

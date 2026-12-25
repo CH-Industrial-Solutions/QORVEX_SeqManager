@@ -2,10 +2,10 @@
 /* =====================================================================
    correcciones.js — Correcciones_Motor.txt (separado por tabulador)
    Los archivos de las tabletas (Validacion_TAB1_2026-11.txt, Secuencia_TAB2_…)
-   SOLO los escribe QORVEX MOBILE. Cuando el Motor corrige una captura que
+   SOLO los escribe QORVEX MOBILE. Cuando el Manager corrige una captura que
    vive en uno de ellos, NO toca ese archivo: agrega una fila en su propio
    archivo Correcciones_Motor.txt (archivo, ID, campo, valor anterior y
-   nuevo). Al cargar, el Motor aplica esas correcciones en memoria encima
+   nuevo). Al cargar, el Manager aplica esas correcciones en memoria encima
    de lo que capturaron las tabletas. Así nunca hay dos equipos escribiendo
    el mismo archivo y OneDrive/SharePoint no genera copias en conflicto.
    El archivo solo crece: nunca se borra ni se cambia una corrección.
@@ -41,7 +41,7 @@
     else { ws[ref] = { t: typeof val === 'number' ? 'n' : 's', v: val, w: String(val) }; }
   }
 
-  /** Aplica en memoria las correcciones guardadas + las pendientes a las filas de tabletas y Motor */
+  /** Aplica en memoria las correcciones guardadas + las pendientes a las filas de tabletas y Manager */
   function applyTo(role) {
     const X = [...((App.S.X && App.S.X[role]) || []), ...(App.S.L && App.S.L[role] ? [App.S.L[role]] : [])];
     let ok = 0, miss = 0;
@@ -75,7 +75,7 @@
     C.pending.push({
       fecha: `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`, hora: `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`,
       tipo: TIPO[role], file: L.name, id: idOf(L, row), fila: row.r + 1, job: info.job || '', comp: info.comp || '', campo: campoLabel,
-      antes: antes ?? '', despues: v ?? '', equipo: `QORVEX (Motor)${App.auth && App.auth.user() ? ' · ' + App.auth.user().name : ''}`,
+      antes: antes ?? '', despues: v ?? '', equipo: `QORVEX Manager${App.auth && App.auth.user() ? ' · ' + App.auth.user().name : ''}`,
     });
   }
 
@@ -89,7 +89,7 @@
     C.pending.push({
       fecha: `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`, hora: `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`,
       tipo: TIPO[role], file: L.name, id: idOf(L, row), fila: row.r + 1, job: info.job || '', comp: info.comp || '', campo: 'ELIMINADO',
-      antes: info.job || '', despues: 'ELIMINADO', equipo: `QORVEX (Motor)${App.auth && App.auth.user() ? ' · ' + App.auth.user().name : ''}`,
+      antes: info.job || '', despues: 'ELIMINADO', equipo: `QORVEX Manager${App.auth && App.auth.user() ? ' · ' + App.auth.user().name : ''}`,
     });
   }
   const count = (role) => C.pending.filter((c) => !role || roleOf(c.tipo) === role).length;

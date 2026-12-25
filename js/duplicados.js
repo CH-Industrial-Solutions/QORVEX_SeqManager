@@ -11,7 +11,7 @@
   const COMPS = ['BCM', 'Llaves', 'Cluster', 'Arnés', 'Switch Ch', 'Switch Gde'];
   const P2 = (n) => String(n).padStart(2, '0');
 
-  /** Capturas existentes de ese job/componente/tipo (todas las tabletas + Motor) */
+  /** Capturas existentes de ese job/componente/tipo (todas las tabletas + Manager) */
   function existing(role, comp, job) {
     const nc = App.normComp(comp), nj = normKey(job);
     return (App.cap.recs[role] || []).filter((r) => App.normComp(r.comp) === nc && normKey(r.job) === nj);

@@ -1,8 +1,8 @@
 /*! QORVEX · © 2026 CH Industrial Solutions · Ing. Carlos Alberto Hernández Hernández · Todos los derechos reservados. Software propietario: prohibida su copia, modificación o distribución sin autorización por escrito. Ver LEGAL.md y LICENSE.txt. */
 /* =====================================================================
-   auth.js — inicio de sesión y registro de QORVEX (Motor)
+   auth.js — inicio de sesión y registro de QORVEX Manager
    - Usuarios: los mismos de QORVEX MOBILE (Config_QORVEX.json).
-   - Roles: Administrador · Supervisor · Capturista (Motor y Mobile) ·
+   - Roles: Administrador · Supervisor · Capturista (Manager y Mobile) ·
      Validador (solo QORVEX MOBILE, no entra aquí). Lo que cada rol puede
      configurar lo otorga el Admin master (js/permisos.js, CONFIG → Permisos por rol).
    - V 13.05: sin clave fija. El primer usuario de la carpeta es el Admin master
@@ -42,7 +42,7 @@
     if (!res.ok) return { err: res.msg, canRequest: res.canRequest, cuenta: res.cuenta };
     if (window.QXperm && QXperm.setUser) QXperm.setUser(res.user, "motor"); // V 14.9: ajustes personales de una vez
     const rProg = res.rol_programa === 'admin_master' ? 'admin' : res.rol_programa;
-    if (rProg === 'validador') return { err: 'Tu rol (Validador) no tiene acceso a QORVEX Motor. Usa QORVEX MOBILE.' };
+    if (rProg === 'validador') return { err: 'Tu rol (Validador) no tiene acceso a QORVEX Manager. Usa QORVEX MOBILE.' };
     // Sincronizar usuario en Config_QORVEX.json local de Manager Sequence para mantener compatibilidad con supervisores/permisos
     const cfgUsers = App.cfg.get().users;
     let loc = cfgUsers.find((x) => x.emp === emp);
@@ -110,7 +110,7 @@
         const r = await check(fi.emp.value, fi.pw.value);
         if (r.err) {
           if (r.canRequest) {
-            $('#eIn').innerHTML = `${esc(r.err)} <button type="button" class="btn sm primary" id="bReqProg" style="margin-left:6px">Solicitar acceso a Motor</button>`;
+            $('#eIn').innerHTML = `${esc(r.err)} <button type="button" class="btn sm primary" id="bReqProg" style="margin-left:6px">Solicitar acceso a Manager</button>`;
             $('#bReqProg').onclick = async () => {
               try {
                 const sol = await window.QXAuth.solicitarAcceso(App.S.rootDir || App.S.dir, { usuario: fi.emp.value, password: fi.pw.value, programa: 'motor' });

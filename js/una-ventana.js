@@ -1,7 +1,7 @@
 /*! QORVEX · © 2026 CH Industrial Solutions · Todos los derechos reservados. Ver LEGAL.md y LICENSE.txt. */
 /* =====================================================================
    una-ventana.js — V 14.6 · UNA SOLA VENTANA por app en cada computadora
-   (mismo archivo en Motor y Mobile; <script data-qx="motor|mobile">)
+   (mismo archivo en Manager y Mobile; <script data-qx="motor|mobile">)
    - Al abrir, esta ventana pregunta (localStorage) si ya hay otra de la
      misma app abierta en este navegador. La que ya está abierta contesta,
      intenta pasar al frente y parpadea su título.
@@ -15,7 +15,7 @@
 (function () {
   'use strict';
   var s = document.currentScript, app = (s && s.getAttribute('data-qx')) || 'qorvex';
-  var NAME = app === 'mobile' ? 'QORVEX MOBILE' : app === 'motor' ? 'QORVEX Motor' : 'QORVEX';
+  var NAME = app === 'mobile' ? 'QORVEX MOBILE' : app === 'motor' ? 'QORVEX Manager' : 'QORVEX';
   var K = 'qx_win_' + app, me = Math.random().toString(36).slice(2) + Date.now().toString(36);
   var other = false, blocked = false, tt = null;
   var send = function (o) { try { o.from = me; o.n = Date.now() + Math.random(); localStorage.setItem(K, JSON.stringify(o)); } catch (e) { /* sin almacenamiento: no se revisa */ } };

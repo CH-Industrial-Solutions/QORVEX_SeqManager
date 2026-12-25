@@ -61,7 +61,7 @@
     return lines.length;
   }
 
-  /** Escribe un archivo completo (solo para Config_QORVEX.json y el candado del Motor) */
+  /** Escribe un archivo completo (solo para Config_QORVEX.json y el candado del Manager) */
   async function writeWhole(dir, name, text) {
     const fh = await dir.getFileHandle(name, { create: true });
     let w = null;

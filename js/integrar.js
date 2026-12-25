@@ -96,7 +96,7 @@
     if (!S.L.val && !S.L.seq) return toast('Primero carga los archivos de Validación y Secuencia', 'warn');
     // ¿En qué archivo se agregan? (si hay tabletas, se elige)
     let dest = { val: S.L.val, seq: S.L.seq };
-    if (false) { // los archivos de tableta no reciben importaciones desde el Motor
+    if (false) { // los archivos de tableta no reciben importaciones desde el Manager
       const d = await App.modal({ title: 'Integrar capturas exportadas', body: `
         <p>¿En qué archivo se agregan las capturas?</p>
         <div class="pr-grid">${S.L.val ? `<label>Validación → agregar en${destSel('val', 'idV')}</label>` : ''}${S.L.seq ? `<label>Secuencia → agregar en${destSel('seq', 'idS')}</label>` : ''}</div>

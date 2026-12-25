@@ -1,7 +1,7 @@
 /*! QORVEX · © 2026 CH Industrial Solutions · Todos los derechos reservados. Ver LEGAL.md y LICENSE.txt. */
 /* =====================================================================
    qxfiles.js — V 14.5 · Archivos de captura por USUARIO y por CARPETA
-   Mismo archivo en QORVEX (Motor) y QORVEX MOBILE.
+   Mismo archivo en QORVEX Manager y QORVEX MOBILE.
 
    Data Base\
      Validation\Validacion_<No. empleado>_<aaaa-mm>.txt
@@ -15,9 +15,9 @@
      al cerrar: un corte a media escritura deja el archivo como estaba.
    - Una línea incompleta (cortada) se ignora al leer.
    - Las copias en conflicto de OneDrive (Validacion_25164_2026-12-PC01.txt) se leen
-     junto con el archivo y el Motor las une sin duplicar líneas.
+     junto con el archivo y el Manager las une sin duplicar líneas.
    - Los TXT de versiones anteriores en la raíz (TAB1, TAB2, MOTOR) se siguen leyendo y
-     el Motor los mueve a su carpeta: copia, verifica y solo entonces quita el original.
+     el Manager los mueve a su carpeta: copia, verifica y solo entonces quita el original.
    ===================================================================== */
 (function (G) {
   'use strict';
@@ -145,7 +145,7 @@
     return { added: add.length, total: S.rows.length, bad: S.bad };
   }
 
-  /** Motor: mueve los TXT de la raíz a su carpeta y une las copias en conflicto de OneDrive */
+  /** Manager: mueve los TXT de la raíz a su carpeta y une las copias en conflicto de OneDrive */
   async function organize(dir, log = () => {}) {
     const res = { moved: 0, merged: 0, lines: 0, errors: [] };
     for (const kind of KINDS) {
@@ -185,7 +185,7 @@
     }
     return n;
   }
-  /** Motor: borra los respaldos de más de KEEP_DAYS días */
+  /** Manager: borra los respaldos de más de KEEP_DAYS días */
   async function purgeBackups(dir, keep = KEEP_DAYS) {
     const root = await sub(dir, BK, false); if (!root) return 0;
     const lim = ymd(new Date(Date.now() - keep * 864e5)); let n = 0;

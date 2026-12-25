@@ -1,6 +1,6 @@
 /*! QORVEX · © 2026 CH Industrial Solutions · Todos los derechos reservados. Software propietario: prohibida su copia, modificación o distribución sin autorización por escrito. Ver LEGAL.md y LICENSE.txt. */
 /* =====================================================================
-   qxsec.js — seguridad compartida por QORVEX (Motor) y QORVEX MOBILE
+   qxsec.js — seguridad compartida por QORVEX Manager y QORVEX MOBILE
    - Contraseñas: PBKDF2-SHA256 con sal por usuario (formato p2$iter$sal$huella).
      Las huellas anteriores (SHA-256) se siguen aceptando y se cambian solas
      al formato nuevo cuando el usuario entra.

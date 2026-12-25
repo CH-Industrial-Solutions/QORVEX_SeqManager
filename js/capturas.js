@@ -4,7 +4,7 @@
    - V 14.5: cada USUARIO escribe sus propios archivos, uno por mes, en la
      carpeta de su tipo (ver qxfiles.js):
        Validation\Validacion_25164_2026-12.txt, Sequence\Secuencia_25164_2026-12.txt
-       Validation\Validacion_MOTOR_2026-12.txt  (lo que el Motor integra)
+       Validation\Validacion_MOTOR_2026-12.txt  (lo que el Manager integra)
      Los de versiones anteriores (TAB1, TAB2… en la raíz) se siguen leyendo.
    - Cada línea trae ID y Movimiento (Alta / Edición / Baja). Al leer se
      toma el ÚLTIMO movimiento de cada ID: una Edición reemplaza al Alta y
@@ -83,7 +83,7 @@
     S.dirty[role] = false;
   }
 
-  /** Escribe en Validacion_MOTOR_aaaa-mm.txt las filas que el Motor integró (importar / complemento) */
+  /** Escribe en Validacion_MOTOR_aaaa-mm.txt las filas que el Manager integró (importar / complemento) */
   async function writeNew(role) {
     const L = App.S.L[role];
     const rows = L.t.rows.slice(L.n0);

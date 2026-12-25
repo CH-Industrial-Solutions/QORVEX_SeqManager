@@ -1,7 +1,7 @@
 /*! QORVEX · © 2026 CH Industrial Solutions · Ing. Carlos Alberto Hernández Hernández · Todos los derechos reservados. Software propietario: prohibida su copia, modificación o distribución sin autorización por escrito. Ver LEGAL.md y LICENSE.txt. */
 /* =====================================================================
    qx-ojo.js — botón «ver contraseña» en todos los campos de contraseña
-   Mismo archivo en QORVEX Motor, QORVEX MOBILE y QORVEX Surtido.
+   Mismo archivo en QORVEX Manager, QORVEX MOBILE y QORVEX Surtido.
    - Vigila la página: cada <input type="password"> que aparezca (inicio de
      sesión, registro, ventanas de cambio de contraseña…) recibe un ojo.
    - Al enviar el formulario la contraseña vuelve a ocultarse.

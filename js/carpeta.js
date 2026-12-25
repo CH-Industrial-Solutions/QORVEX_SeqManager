@@ -1,7 +1,7 @@
 /*! QORVEX · © 2026 CH Industrial Solutions · Todos los derechos reservados. Software propietario: prohibida su copia, modificación o distribución sin autorización por escrito. Ver LEGAL.md y LICENSE.txt. */
 /* =====================================================================
    carpeta.js — conexión a la carpeta Data Base y carpeta Ajustes (V 13.07)
-   Mismo archivo en QORVEX (Motor) y QORVEX MOBILE.
+   Mismo archivo en QORVEX Manager y QORVEX MOBILE.
 
    Al abrir:
      1. Se recupera la referencia a la carpeta guardada en el navegador (IndexedDB).
@@ -19,7 +19,7 @@
    Carpeta Ajustes (dentro de Data Base):
      Ajustes\Config_QORVEX.json   configuración, usuarios y contraseñas cifradas
      Ajustes\Seguridad\           Admin master
-     Ajustes\Usuarios\<EMP>.json  primer y último inicio de cada usuario en QORVEX (Motor)
+     Ajustes\Usuarios\<EMP>.json  primer y último inicio de cada usuario en QORVEX Manager
    Los archivos de versiones anteriores (Config_QORVEX.json y Seguridad\ en la raíz) se
    copian a Ajustes una sola vez y se dejan donde estaban como respaldo.
    ===================================================================== */
@@ -31,7 +31,7 @@
     '===================================',
     'Config_QORVEX.json ...... configuracion, usuarios y contrasenas CIFRADAS (va sellado).',
     'Seguridad\\admin_master.json ... Admin master. No lo borres.',
-    'Usuarios\\<No. empleado>.json .. primer y ultimo inicio de cada usuario en QORVEX (Motor).',
+    'Usuarios\\<No. empleado>.json .. primer y ultimo inicio de cada usuario en QORVEX Manager.',
     '',
     'NO edites estos archivos a mano ni con Excel. QORVEX los mantiene.',
     'Los Config_QORVEX.json y Seguridad de la raiz de Data Base son la copia anterior a la',
@@ -132,7 +132,7 @@
     if (s || create) return s;
     return sub(dir, SEG, false);
   }
-  /* ---------- Usuarios (primer inicio en el Motor) ---------- */
+  /* ---------- Usuarios (primer inicio en el Manager) ---------- */
   const uname = (emp) => `${String(emp || '').toUpperCase().replace(/[^A-Z0-9_-]/g, '_')}.json`;
   async function userSeen(dir, emp) {
     try { const aj = await sub(dir, AJ, false); const u = aj && (await sub(aj, USR, false)); return !!(u && (await readText(u, uname(emp)))); } catch (e) { return false; }

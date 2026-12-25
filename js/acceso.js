@@ -1,6 +1,6 @@
 /*! QORVEX · © 2026 CH Industrial Solutions · Ing. Carlos Alberto Hernández Hernández · Todos los derechos reservados. Software propietario: prohibida su copia, modificación o distribución sin autorización por escrito. Ver LEGAL.md y LICENSE.txt. */
 /* =====================================================================
-   acceso.js — modo EDITOR / CONSULTA del Motor
+   acceso.js — modo EDITOR / CONSULTA del Manager
    - Solo una persona a la vez puede entrar como Editor: al entrar se
      escribe QORVEX_Motor_en_uso.json en la carpeta (quién, desde cuándo y
      un "latido" cada minuto).

@@ -1,12 +1,12 @@
 /*! QORVEX · © 2026 CH Industrial Solutions · Todos los derechos reservados. Software propietario: prohibida su copia, modificación o distribución sin autorización por escrito. Ver LEGAL.md y LICENSE.txt. */
 /* =====================================================================
-   entcont.js — V 14.6 · ENTREGA POR CONTENEDOR (mismo archivo en Motor y Mobile)
+   entcont.js — V 14.6 · ENTREGA POR CONTENEDOR (mismo archivo en Manager y Mobile)
    - Opción 1 (como siempre): Entregas.xlsx, que llena el formulario.
-   - Opción 2 (nueva): QORVEX MOBILE o QORVEX Motor › DATA › «Entregar contenedores».
+   - Opción 2 (nueva): QORVEX MOBILE o QORVEX Manager › DATA › «Entregar contenedores».
      Se guarda en Delivery\EntregaCont_<usuario>_<aaaa-mm>.txt (solo se agregan
      líneas, con código de verificación y copia local en el equipo).
    - Un contenedor de cualquiera de las dos fuentes se muestra como ENTREGADO.
-   - Cancelar (V 14.6): se agrega una línea con Origen «Cancelada (Mobile|Motor)» y el
+   - Cancelar (V 14.6): se agrega una línea con Origen «Cancelada (Mobile|Manager)» y el
      motivo en Comentario; el contenedor vuelve a estar activo. Quien la hizo la cancela el
      mismo día; un supervisor o administrador, cualquiera.
    - Solo se entrega una etiqueta ACTIVA: con jobs vigentes (Validación,

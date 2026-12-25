@@ -1,6 +1,6 @@
 /*! QORVEX · © 2026 CH Industrial Solutions · Todos los derechos reservados. Software propietario: prohibida su copia, modificación o distribución sin autorización por escrito. Ver LEGAL.md y LICENSE.txt. */
 /* =====================================================================
-   portal.js — pantalla de carga «portal» (V 13.07). Mismo archivo en Motor y Mobile.
+   portal.js — pantalla de carga «portal» (V 13.07). Mismo archivo en Manager y Mobile.
    El engrane CH gira y en el centro gira el portal; abajo, el paso actual:
      QXportal.show('Conectando carpeta…')   QXportal.step('Cruzando información…')
      QXportal.hide()                        await QXportal.run('Paso…', async () => {...})

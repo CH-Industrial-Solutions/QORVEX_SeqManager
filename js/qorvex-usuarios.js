@@ -1,12 +1,12 @@
 /*! QORVEX · Módulo Unificado de Usuarios y Permisos para OneDrive (v1.1)
- *  Compartido por QORVEX Motor, QORVEX Mobile y QORVEX Surtido.
+ *  Compartido por QORVEX Manager, QORVEX Mobile y QORVEX Surtido.
  *
  *  Estructura en la carpeta raíz seleccionada (ej. OneDrive/QORVEX/):
  *    QORVEX/
  *    ├── usuarios/
  *    │   ├── cuentas/<USUARIO>.json                (cuenta única, contraseña PBKDF2 y permisos por programa)
  *    │   └── solicitudes/<USUARIO>__<PROGRAMA>.json (cola sin conflictos en OneDrive)
- *    ├── Manager Sequence/                         (carpeta de trabajo de QORVEX Motor y QORVEX Mobile)
+ *    ├── Manager Sequence/                         (carpeta de trabajo de QORVEX Manager y QORVEX Mobile)
  *    └── Surtido ESC/                              (carpeta de trabajo de QORVEX Surtido)
  */
 (function (G) {

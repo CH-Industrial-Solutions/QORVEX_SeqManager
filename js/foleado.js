@@ -240,7 +240,7 @@
         const folio = H().normFolio(DR.folio) || H().nextFolio(ST.rows);
         const used = ST.rows.filter((r) => r.folio === folio);
         if (used.length && !(await App.confirmBox('Folio ya usado', `<p>El folio <b>${esc(folio)}</b> ya tiene ${used.length} registro(s) (jobs ${[...new Set(used.map((r) => r.job))].map(esc).join(', ')}).</p><p>¿Agregar estos jobs al mismo folio?</p>`, 'Agregar al folio'))) { if (w) w.close(); return; }
-        const fecha = isoToDisp($('#flDate').value || todayIso()), hora = nowHora(), capturo = userName() || 'Motor';
+        const fecha = isoToDisp($('#flDate').value || todayIso()), hora = nowHora(), capturo = userName() || 'Manager';
         const batch = DR.items.flatMap((it) => it.comps.map((comp) => ({ folio, fecha, hora, job: it.job, comp, entrega: DR.entrega, recibe: DR.recibe, capturo })));
         await saveRows(batch);
         if (w) H().print({ folio, fecha, hora, entrega: DR.entrega, recibe: DR.recibe, items: H().itemsOf(ST.rows, folio), by: capturo }, w);

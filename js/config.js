@@ -3,7 +3,7 @@
    config.js — Config_QORVEX.json (en la carpeta Data Base)
    Única fuente de: turnos y horarios, días laborables, festivos, metas
    por turno y tipo (jobs y contenedores), supervisores y usuarios de
-   QORVEX MOBILE. Solo el Motor (modo Editor) la escribe; las tabletas
+   QORVEX MOBILE. Solo el Manager (modo Editor) la escribe; las tabletas
    la leen.
    ===================================================================== */
 (function (App) {
@@ -28,7 +28,9 @@
   });
   let CFG = DEF(), META = { loaded: false, lastModified: 0, seal: 'sin', master: null };
   const SEC = () => window.QXsec;
-  const isMaster = () => !!(App.auth && App.auth.user() && META.master && App.auth.user().emp === META.master.emp);
+  // V 14.9.18: el Admin master también puede venir de las cuentas QORVEX compartidas (usuarios/cuentas)
+  const masterNow = () => META.master || (META.central && META.central.master) || null;
+  const isMaster = () => { const u = App.auth && App.auth.user(), m = masterNow(); return !!(u && m && u.emp === m.emp); };
 
   /** External Sequence Status: rate diario, CIAs del reporte y horario de generación */
   const DEF_CIAS = [['L1', '011'], ['L2', '065'], ['SATX', '044'], ['TULSA', '014'], ['SAP', '002'], ['TSC', '498']];
@@ -80,6 +82,15 @@
   // V 13.07: Config_QORVEX.json vive en Data Base\Ajustes (se copia sola desde la raíz la primera vez)
   const rd = (dir) => window.QXcarpeta.cfgRead(dir);
   async function wr(dir, text) { try { await window.QXcarpeta.cfgWrite(dir, text); } catch (e) { throw new Error(App.fs.explain(e)); } }
+  /** V 14.9.18: ¿ya hay cuentas QORVEX compartidas? (las crean Manager, Mobile o Surtido) y quién es su Admin master */
+  async function centralInfo() {
+    const root = App.S.rootDir || App.S.dir;
+    if (!window.QXAuth || !root) return null;
+    try {
+      const accs = await window.QXAuth.listAccounts(root), m = accs.find((a) => a.rol_global === 'admin_master');
+      return { hay: accs.length > 0, master: m ? { emp: m.usuario, name: m.nombre || m.usuario } : null };
+    } catch (e) { console.warn('cuentas QORVEX', e); return null; }
+  }
   async function load() {
     const S = App.S; if (!S.dir) return CFG;
     try {
@@ -87,7 +98,7 @@
       const seal = obj ? await SEC().sealCheck(obj) : 'sin';
       const master = await SEC().readMaster(S.dir);
       CFG = normalize(obj); SEC().enforceMaster(CFG.users, master); // el Admin master siempre conserva su rol y contraseña
-      META = { loaded: !!raw, lastModified: raw ? raw.lastModified : 0, seal, master };
+      META = { loaded: !!raw, lastModified: raw ? raw.lastModified : 0, seal, master, central: await centralInfo() };
     } catch (e) { toast(`${NAME}: no se pudo leer (${e.message}). Se usan valores por defecto.`, 'warn', 6000); CFG = normalize(null); META = { loaded: false, lastModified: 0, seal: 'sin', master: null }; }
     return CFG;
   }
@@ -161,7 +172,8 @@
   /** Supervisores = usuarios activos con rol Supervisor / Admin */
   const sups = () => CFG.users.filter((u) => window.QXperm.isSupRole(u.role) && u.active && u.status !== 'pendiente').map((u) => ({ emp: u.emp, name: u.name, active: true }));
   /** ¿Hace falta crear el primer Supervisor / Admin? (carpeta nueva) */
-  const needsFirst = () => !META.master && !CFG.users.some((u) => u.role === 'admin' && u.status !== 'pendiente' && u.active && u.pw);
+  // V 14.9.18: manda lo que hay en usuarios/cuentas; si no se pudo leer, se usa la configuración local
+  const needsFirst = () => (META.central ? !META.central.hay : !META.master && !CFG.users.some((u) => u.role === 'admin' && u.status !== 'pendiente' && u.active && u.pw));
 
   /** Imagen subida → PNG reducido (máx. 360×140) como data URL */
   function shrink(file) {
@@ -250,7 +262,7 @@
           </tbody></table></div>` : ''}
       </div>
 
-      ${pU ? `<div class="dpanel cfg" id="qxCentralUsersBox"><div class="dph"><h3>Control Central de Usuarios y Accesos (OneDrive/QORVEX)</h3><span class="muted small">Mismo usuario y contraseña para Motor, Mobile y Surtido ESC</span><span class="sp"></span><button class="btn sm" id="usRefreshGlobal">↻ Actualizar</button>${ro ? '' : ' <button class="btn sm primary" id="usAddGlobal">+ Nuevo usuario</button>'}</div>
+      ${pU ? `<div class="dpanel cfg" id="qxCentralUsersBox"><div class="dph"><h3>Control Central de Usuarios y Accesos (OneDrive/QORVEX)</h3><span class="muted small">Mismo usuario y contraseña para Manager, Mobile y Surtido ESC</span><span class="sp"></span><button class="btn sm" id="usRefreshGlobal">↻ Actualizar</button>${ro ? '' : ' <button class="btn sm primary" id="usAddGlobal">+ Nuevo usuario</button>'}</div>
         <div id="qxCentralUsersInner" class="muted small">Cargando cuentas y solicitudes de OneDrive/QORVEX/usuarios…</div>
         <div class="muted small" style="margin-top:8px">Los usuarios y contraseñas viven en <b>QORVEX/usuarios/cuentas/</b>. Desde aquí el Admin Master aprueba registros nuevos y activa o desactiva qué programas puede abrir cada persona.</div></div>` : ''}
 
@@ -276,7 +288,7 @@
           </tbody></table>${ro ? '' : '<button class="btn sm" id="llAdd">+ Línea</button>'}</div>
         </div>
         <div class="muted small">El prefijo (3 letras) es el inicio del ID: AAA0001, AAA0002… Al llegar a 9999 pasa solo al siguiente (AAB). Los prefijos de 2 letras de versiones anteriores se convierten solos (AA → AAA) y empiezan su serie en 0001. Si cambias un prefijo, los consecutivos que ya existen siguen con el suyo. Desactivar oculta el componente o la línea al generar, sin borrar el historial.</div>
-        ${(() => { // V 14.9: márgenes de impresión (solo el Admin master los cambia; aplican a todas las computadoras, Motor y Mobile)
+        ${(() => { // V 14.9: márgenes de impresión (solo el Admin master los cambia; aplican a todas las computadoras, Manager y Mobile)
           const L = window.QXLabels; if (!L) return '';
           const MG = L.mgNorm(D.labels.mg), mdis = !mst || ro ? 'disabled' : '', LADOS = [['t', 'Arriba'], ['b', 'Abajo'], ['l', 'Izquierda'], ['r', 'Derecha']];
           const campos = (k) => `<div class="mgrow" style="display:flex;gap:10px;flex-wrap:wrap">${LADOS.map(([s, n]) => `<label class="lbl" style="flex-direction:column;align-items:flex-start;gap:3px">${n} (mm)<input class="input" type="number" min="0" max="${L.MG_MAX}" step="0.5" data-mg="${k}" data-s="${s}" value="${MG[k][s]}" style="width:90px" ${mdis}></label>`).join('')}</div>`;
@@ -313,7 +325,7 @@
       ${pC ? `<div class="dpanel cfg"><div class="dph"><h3>Seguridad</h3><span class="muted small">Admin master · sello de la configuración · contraseñas · sesiones</span></div>
         <div class="dgrid cfg2 secg">
           <div><b>👑 Admin master</b>
-            <div class="essp">${META.master ? `<b>${esc(META.master.emp)} · ${esc(META.master.name)}</b>. Es el primer Supervisor / Admin de la carpeta: su contraseña cifrada está en Data Base\\Seguridad. Nadie más puede quitarle el rol ni cambiar su contraseña; solo él mismo.` : 'Aún no hay Admin master: el primer Supervisor / Admin que entre lo será.'}</div></div>
+            <div class="essp">${META.master ? `<b>${esc(META.master.emp)} · ${esc(META.master.name)}</b>. Es el primer Supervisor / Admin de la carpeta: su contraseña cifrada está en Data Base\\Seguridad. Nadie más puede quitarle el rol ni cambiar su contraseña; solo él mismo.` : META.central && META.central.master ? `<b>${esc(META.central.master.emp)} · ${esc(META.central.master.name)}</b>. Es el Admin master de las cuentas QORVEX (usuarios\\cuentas), las mismas de Manager, Mobile y Surtido. Nadie más puede quitarle el rol ni cambiar su contraseña; solo él mismo.` : 'Aún no hay Admin master: el primero que se registre en Manager, Mobile o Surtido lo será.'}</div></div>
           <div><b>🛡️ Sello de Config_QORVEX.json</b>
             <div class="essp">${META.seal === 'ok' ? '✓ Sellada: QORVEX detecta si alguien la edita a mano.' : META.seal === 'mal' ? '⚠ Fue modificada fuera de QORVEX (con el Bloc de notas u otro programa). Revisa usuarios y roles; al presionar Guardar configuración se vuelve a sellar.' : 'Sin sello todavía: se sella al guardar la configuración.'}</div>
             <b>🔒 Contraseñas</b>
@@ -321,7 +333,7 @@
         </div>
         <label class="lbl">QORVEX MOBILE: cerrar la sesión de la tableta tras <input class="input num" type="number" min="0" max="240" step="5" id="idleM" value="${D.mobile.idleMin}" ${dis}> minutos sin uso <span class="muted small">(0 = nunca; si hay lecturas sin SUBMIT, avisa y no las pierde)</span></label></div>
 
-      <div class="dpanel cfg"><div class="dph"><h3>Motor</h3></div>
+      <div class="dpanel cfg"><div class="dph"><h3>Manager</h3></div>
         <label class="lbl">Cerrar el modo Editor tras <input class="input num" type="number" min="5" step="5" id="idle" value="${D.motor.idleMin}" ${dis}> minutos sin movimiento</label></div>` : ''}`;
     cfFolders(m, { mst, pU }); // V 14.9: Configuración por carpetas
     // V 14.7: Respaldos del ecosistema (solo Admin master) · qx-respaldo.js
@@ -398,7 +410,7 @@
         if (!box || !rootDir || !window.QXAuth) return;
         try {
           const [sols, accs] = await Promise.all([window.QXAuth.listarSolicitudes(rootDir), window.QXAuth.listAccounts(rootDir)]);
-          // Sincronizar usuarios activos de Motor/Mobile en D.users para supervisores
+          // Sincronizar usuarios activos de Manager/Mobile en D.users para supervisores
           D.users = accs.filter(a => a.activo !== false && a.estado_cuenta === 'activo' && ((a.permisos && (a.permisos.motor?.estado === 'aprobado' || a.permisos.mobile?.estado === 'aprobado')) || a.rol_global === 'admin_master')).map(a => ({
             emp: a.usuario, name: a.nombre, role: a.rol_global === 'admin_master' ? 'admin' : (a.permisos?.motor?.rol || a.permisos?.mobile?.rol || 'capturista'),
             pw: a.password_hash, pwAt: Date.now(), must: false, active: true, status: 'activo', created: Date.now(), by: 'QORVEX Central'
@@ -408,7 +420,7 @@
             ${sols.map(s => `<tr><td class="mono"><b>${esc(s.usuario)}</b></td><td>${esc(s.nombre)}</td><td><b>${esc(s.programa_nombre || s.programa)}</b></td><td>${s.tipo === 'nuevo_usuario' ? 'Cuenta nueva' : 'Acceso adicional'}</td>
               <td>${ro ? 'Solo lectura' : `<button class="btn sm primary" data-gsol-ok="${esc(s.file)}">Aprobar</button> <button class="btn sm danger" data-gsol-no="${esc(s.file)}">Rechazar</button>`}</td></tr>`).join('')}
             </tbody></table></div>` : '';
-          const accHtml = `<table class="t mini"><thead><tr><th>Usuario</th><th>Nombre</th><th>Motor</th><th>Mobile</th><th>Surtido ESC</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>
+          const accHtml = `<table class="t mini"><thead><tr><th>Usuario</th><th>Nombre</th><th>Manager</th><th>Mobile</th><th>Surtido ESC</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>
             ${accs.map(a => {
               const isM = a.rol_global === 'admin_master';
               const pMot = isM ? 'Admin' : (a.permisos?.motor?.estado === 'aprobado' ? (a.permisos.motor.rol || 'Activo') : '—');
@@ -451,7 +463,7 @@
               title: `Configurar cuenta · ${esc(acc.usuario)} (${esc(acc.nombre)})`,
               body: `
                 ${isM ? '<div class="banner info">Cuenta Admin Master: acceso total garantizado en los 3 programas.</div>' : `
-                <label class="lbl">Permiso QORVEX Motor<select class="input" id="ge-mot"><option value="">Sin acceso</option><option value="capturista" ${rMot==='capturista'?'selected':''}>Capturista</option><option value="supervisor" ${rMot==='supervisor'?'selected':''}>Supervisor</option><option value="admin" ${rMot==='admin'?'selected':''}>Administrador</option></select></label>
+                <label class="lbl">Permiso QORVEX Manager<select class="input" id="ge-mot"><option value="">Sin acceso</option><option value="capturista" ${rMot==='capturista'?'selected':''}>Capturista</option><option value="supervisor" ${rMot==='supervisor'?'selected':''}>Supervisor</option><option value="admin" ${rMot==='admin'?'selected':''}>Administrador</option></select></label>
                 <label class="lbl">Permiso QORVEX Mobile<select class="input" id="ge-mob"><option value="">Sin acceso</option><option value="validador" ${rMob==='validador'?'selected':''}>Validador</option><option value="capturista" ${rMob==='capturista'?'selected':''}>Capturista</option><option value="supervisor" ${rMob==='supervisor'?'selected':''}>Supervisor</option><option value="admin" ${rMob==='admin'?'selected':''}>Administrador</option></select></label>
                 <label class="lbl">Permiso QORVEX Surtido ESC<select class="input" id="ge-sur"><option value="">Sin acceso</option><option value="capturista" ${rSur==='capturista'?'selected':''}>Capturista</option><option value="auditor" ${rSur==='auditor'?'selected':''}>Auditor</option><option value="supervisor" ${rSur==='supervisor'?'selected':''}>Supervisor</option><option value="master" ${rSur==='master'?'selected':''}>Admin Master Surtido</option></select></label>`}
                 <label class="lbl">Nueva contraseña (dejar vacío para conservar actual)<input class="input" type="password" id="ge-pw" placeholder="Mínimo 4 caracteres"></label>`,
@@ -488,7 +500,7 @@
           body: `<label class="lbl">Usuario / No. Empleado<input class="input" id="gn-u" maxlength="15"></label>
             <label class="lbl">Nombre completo<input class="input" id="gn-n" maxlength="60"></label>
             <label class="lbl">Contraseña inicial<input class="input" type="password" id="gn-p"></label>
-            <label class="lbl">QORVEX Motor<select class="input" id="gn-mot"><option value="capturista">Capturista</option><option value="supervisor">Supervisor</option><option value="admin">Administrador</option><option value="">Sin acceso</option></select></label>
+            <label class="lbl">QORVEX Manager<select class="input" id="gn-mot"><option value="capturista">Capturista</option><option value="supervisor">Supervisor</option><option value="admin">Administrador</option><option value="">Sin acceso</option></select></label>
             <label class="lbl">QORVEX Mobile<select class="input" id="gn-mob"><option value="validador">Validador</option><option value="capturista">Capturista</option><option value="supervisor">Supervisor</option><option value="admin">Administrador</option><option value="">Sin acceso</option></select></label>
             <label class="lbl">QORVEX Surtido ESC<select class="input" id="gn-sur"><option value="capturista">Capturista</option><option value="auditor">Auditor</option><option value="supervisor">Supervisor</option><option value="">Sin acceso</option></select></label>`,
           buttons: [{ t: 'Cancelar', v: null }, { t: 'Crear usuario', cls: 'primary', fn: async (el) => {
@@ -558,7 +570,7 @@
      Cambian: el 👑 Admin master (a todos) y los Administradores (a los demás, menos a sí mismos,
      a otros Administradores y al Admin master).
      ===================================================================== */
-  const UT_PROG = [['motor', 'QORVEX Motor'], ['mobile', 'QORVEX Mobile']];
+  const UT_PROG = [['motor', 'QORVEX Manager'], ['mobile', 'QORVEX Mobile']];
   const UT_GRPS = { motor: ['motor', 'cfg', 'acc'], mobile: ['mobile', 'cfg', 'acc'] };
   const progRole = (a, prog) => (a.rol_global === 'admin_master' ? 'admin' : (a.permisos && a.permisos[prog] && a.permisos[prog].estado === 'aprobado' ? a.permisos[prog].rol || (prog === 'mobile' ? 'validador' : 'capturista') : ''));
   /** ¿Quien tiene la sesión puede cambiar los permisos de esa cuenta en ese programa? Devuelve '' o el motivo */
@@ -622,12 +634,12 @@
     const sum = isM ? '👑 Admin master · siempre tiene todos los permisos' : !role ? `Sin acceso a ${pName}`
       : `${QP.ROLE_N[QP.roleOf(role)]}${ex.length ? ` + ${puPl(ex.length, 'extra', 'extras')}${tmp.length ? ` (${puPl(tmp.length, 'temporal', 'temporales')})` : ''}` : ''}${qu.length ? ` · ${puPl(qu.length, 'quitado', 'quitados')}` : ''}${!ex.length && !qu.length ? ' · exactamente lo que da su rol' : ''}`;
     const ch = a.ajustes_cambio;
-    const last = ch && ch.fecha ? `Último cambio por ${esc(puName(ch.por))} · ${App.fDT(new Date(ch.fecha).getTime())}${ch.programa ? ` · ${ch.programa === 'mobile' ? 'Mobile' : 'Motor'}` : ''}` : 'Sin cambios personales registrados';
+    const last = ch && ch.fecha ? `Último cambio por ${esc(puName(ch.por))} · ${App.fDT(new Date(ch.fecha).getTime())}${ch.programa ? ` · ${ch.programa === 'mobile' ? 'Mobile' : 'Manager'}` : ''}` : 'Sin cambios personales registrados';
     const own = QP.roleOf(role), defR = own === 'supervisor' ? 'admin' : 'supervisor';
     return `<div class="qpu-h"><div><div class="qpu-hn">${esc(a.nombre || a.usuario)} <span class="mono qpu-emp">${esc(a.usuario)}</span></div>
         <div class="qpu-sum">${esc(sum)}</div><div class="muted small">${last}</div></div><span class="sp"></span>
         <div class="qpu-prog">${UT_PROG.map(([k, t]) => `<button type="button" class="btn sm ${prog === k ? 'primary' : ''}" data-ppp="${k}">${t}</button>`).join('')}</div></div>
-      ${isM ? '<div class="banner info">El 👑 Admin master siempre tiene todo en Motor y en Mobile; no se le asignan permisos.</div>' : ''}
+      ${isM ? '<div class="banner info">El 👑 Admin master siempre tiene todo en Manager y en Mobile; no se le asignan permisos.</div>' : ''}
       ${why ? `<div class="banner warn">${esc(why)}${!role && !utWhyNot(a, prog, ro) ? '. El acceso al programa se da en «Cuentas y solicitudes» › Permisos / Clave.' : ''}</div>` : ''}
       ${!why && !isM ? `<div class="qpu-act">
         <select class="input" id="ppuRole" title="Rol cuyos permisos se suman">${QP.ROLES.filter(([r]) => r !== own).map(([r, t]) => `<option value="${r}" ${r === defR ? 'selected' : ''}>${t}</option>`).join('')}</select>
@@ -646,7 +658,7 @@
             <div class="qpu-txt"><b>${esc(t)}</b> ${tag}<div class="qxp-d">${esc(desc)}</div></div><div class="qpu-dt">${dt}</div></div>`;
         }).join('')}</div>`;
       }).join('')}
-      <div class="muted small" style="margin-top:10px">Se guarda en la cuenta del usuario y le aplica en menos de un minuto, sin volver a entrar. Los permisos de Motor aplican solo en Motor y los de Mobile solo en Mobile. Un permiso <b>extra</b> puede tener fecha «hasta»: vale hasta que termina ese día, un día antes el usuario ve un aviso y al vencer vuelve solo a lo de su rol. Lo que da cada rol se ajusta en «Permisos por rol» (solo el 👑 Admin master).</div>`;
+      <div class="muted small" style="margin-top:10px">Se guarda en la cuenta del usuario y le aplica en menos de un minuto, sin volver a entrar. Los permisos de Manager aplican solo en Manager y los de Mobile solo en Mobile. Un permiso <b>extra</b> puede tener fecha «hasta»: vale hasta que termina ese día, un día antes el usuario ve un aviso y al vencer vuelve solo a lo de su rol. Lo que da cada rol se ajusta en «Permisos por rol» (solo el 👑 Admin master).</div>`;
   }
   /** Guarda el borrador de la ficha en la cuenta del usuario; true si quedó guardado (lo usa también «Cerrar sesión») */
   async function ppuSaveDraft(ro) {
@@ -685,7 +697,7 @@
           const isM = x.rol_global === 'admin_master';
           return `<button type="button" class="qpu-u ${x.usuario === PU.sel ? 'on' : ''}" data-ppu="${esc(x.usuario)}" data-q="${esc(`${x.usuario} ${x.nombre || ''}`.toLowerCase())}">
             <span class="qpu-n">${esc(x.nombre || x.usuario)}${nAj ? ' <span class="qpu-star" title="Tiene permisos personalizados">★</span>' : ''}${nV ? ' <span title="Tiene permisos temporales">⏳</span>' : ''}</span>
-            <span class="qpu-r"><span class="mono">${esc(x.usuario)}</span> · ${isM ? '👑 Admin master' : `Motor: ${esc(roleTxt(x, 'motor'))} · Mobile: ${esc(roleTxt(x, 'mobile'))}`}</span></button>`;
+            <span class="qpu-r"><span class="mono">${esc(x.usuario)}</span> · ${isM ? '👑 Admin master' : `Manager: ${esc(roleTxt(x, 'motor'))} · Mobile: ${esc(roleTxt(x, 'mobile'))}`}</span></button>`;
         }).join('') || '<div class="muted small" style="padding:8px">No hay usuarios activos.</div>'}</div>
         <div class="muted small" style="margin-top:6px">★ permisos personalizados · ⏳ temporales</div></div>
       <div class="qpu-f">${a ? puFicha(a, ro) : '<div class="muted">Elige un usuario de la lista.</div>'}</div></div>`;
@@ -816,7 +828,7 @@
   const CF_MAP = [
     [/^Permisos por rol/, 'usr'], [/^Permisos por usuario/, 'usr'], [/^Supervisores/, 'usr'], [/^Control Central/, 'usr'],
     [/^Turnos/, 'tur'], [/^Días festivos/, 'tur'], [/^Etiquetas/, 'lbl'], [/^External Sequence/, 'rep'],
-    [/^Fondo del inicio/, 'apa'], [/^Logos/, 'apa'], [/^Seguridad/, 'seg'], [/^Motor$/, 'seg'], [/^Carpeta de trabajo/, 'bak'],
+    [/^Fondo del inicio/, 'apa'], [/^Logos/, 'apa'], [/^Seguridad/, 'seg'], [/^Manager$/, 'seg'], [/^Carpeta de trabajo/, 'bak'],
   ];
   const cfFoldOf = (p) => {
     if (p.id === 'qxrPanel') return 'bak';
@@ -939,5 +951,5 @@
   const saveNow = async () => (CF_SAVE ? CF_SAVE() : true);
   const ppuSave = () => ppuSaveDraft(App.lock && !App.lock.canEdit());
 
-  App.cfg = { normReport, NAME, DAYS, ROLE_N, home, pending, saveNow, ppuSave, addPending, upgradePw, sups, needsFirst, get seal() { return META.seal; }, get master() { return META.master; }, claimMaster, isMaster, load, save, render, discard, shiftAt, opDate, hours, hasGoal, holiday, isoDay, hm, inShift, hashPw, get: () => CFG, get loaded() { return META.loaded; } };
+  App.cfg = { normReport, NAME, DAYS, ROLE_N, home, pending, saveNow, ppuSave, addPending, upgradePw, sups, needsFirst, get seal() { return META.seal; }, get master() { return masterNow(); }, claimMaster, isMaster, load, save, render, discard, shiftAt, opDate, hours, hasGoal, holiday, isoDay, hm, inShift, hashPw, get: () => CFG, get loaded() { return META.loaded; } };
 })(window.App);

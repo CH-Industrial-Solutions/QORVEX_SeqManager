@@ -4,7 +4,7 @@ _Versión 1.0 · 17 de noviembre de 2026_
 
 ## 1. Titular y contacto
 
-QORVEX (QORVEX Motor y QORVEX MOBILE) es un software desarrollado por **CH Industrial Solutions**, cuyo titular es **Ing. Carlos Alberto Hernández Hernández**.
+QORVEX (QORVEX Manager y QORVEX MOBILE) es un software desarrollado por **CH Industrial Solutions**, cuyo titular es **Ing. Carlos Alberto Hernández Hernández**.
 
 Contacto: charliealberth290116@outlook.es · Tel. 81 1537 7033 · General Escobedo, Nuevo León, México.
 
@@ -42,7 +42,7 @@ QORVEX no envía información a internet ni a servidores de CH Industrial Soluti
 
 Cada persona entra con su número de empleado y contraseña. Las contraseñas se guardan cifradas (SHA-256) y nunca en texto legible.
 
-Roles: **Administrador** (todo, incluida CONFIGURACIÓN y usuarios), **Capturista** (trabaja en QORVEX Motor y QORVEX MOBILE, sin ajustes) y **Validador** (captura validación y secuencia en QORVEX MOBILE y exporta; no entra a QORVEX Motor).
+Roles: **Administrador** (todo, incluida CONFIGURACIÓN y usuarios), **Capturista** (trabaja en QORVEX Manager y QORVEX MOBILE, sin ajustes) y **Validador** (captura validación y secuencia en QORVEX MOBILE y exporta; no entra a QORVEX Manager).
 
 El auto-registro deja la cuenta **pendiente** hasta que un Administrador la aprueba y le asigna rol. Existe una cuenta maestra de soporte (ADMIN); la organización es responsable de restringir quién la conoce.
 
@@ -52,7 +52,7 @@ Las cuentas son personales e intransferibles. Toda captura, corrección y duplic
 
 Se recomienda usar QORVEX solo en equipos de la empresa con Windows, navegador Chrome o Edge actualizado y sesión de Windows protegida; mantener la carpeta compartida con permisos solo para el personal autorizado y con historial de versiones activo.
 
-Las capturas se guardan solo agregando líneas al final de archivos de texto; nada se borra ni se reescribe. QORVEX Motor genera respaldos antes de reemplazar archivos de Excel. Solo una persona a la vez puede editar en QORVEX Motor y el modo Editor se cierra tras 30 minutos sin movimiento.
+Las capturas se guardan solo agregando líneas al final de archivos de texto; nada se borra ni se reescribe. QORVEX Manager genera respaldos antes de reemplazar archivos de Excel. Solo una persona a la vez puede editar en QORVEX Manager y el modo Editor se cierra tras 30 minutos sin movimiento.
 
 La seguridad de la red, de los equipos, de la carpeta compartida y de las cuentas de Windows/Microsoft 365 corresponde a la organización usuaria.
 
@@ -80,6 +80,6 @@ Este texto es una base informativa y **no sustituye la revisión de un abogado**
 
 El código fuente incluye README, este documento legal y el aviso de licencias de terceros. Cada versión se identifica con su número (por ejemplo, V 12) y fecha.
 
-Trazabilidad: cada registro lleva ID, equipo (TAB1, TAB2, MOTOR), usuario, supervisor, fecha y hora, movimiento (Alta, Edición, Baja) y, en su caso, motivo de duplicado; las correcciones del Motor guardan el valor anterior y el nuevo; la configuración guarda quién y cuándo la cambió.
+Trazabilidad: cada registro lleva ID, equipo (TAB1, TAB2, MOTOR), usuario, supervisor, fecha y hora, movimiento (Alta, Edición, Baja) y, en su caso, motivo de duplicado; las correcciones del Manager guardan el valor anterior y el nuevo; la configuración guarda quién y cuándo la cambió.
 
 El mantenimiento, las mejoras y el soporte se acuerdan con CH Industrial Solutions por escrito.

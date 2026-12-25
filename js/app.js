@@ -103,7 +103,7 @@
     const r = ROLES.find((x) => x.k === role);
     if (r.txt) {
       await App.cap.loadRole(role);
-      // correcciones del Motor a capturas de las tabletas (Correcciones_Motor.txt), aplicadas en memoria
+      // correcciones del Manager a capturas de las tabletas (Correcciones_Motor.txt), aplicadas en memoria
       try { await App.corr.load(); App.corr.applyTo(role); } catch (e) { console.warn(e); toast(`${App.corr.NAME}: ${e.message}`, 'warn', 6000); }
       return;
     }
@@ -123,7 +123,7 @@
     S.dirty[role] = false;
     if (r.multi) {
       await loadExtras(role);
-      // correcciones del Motor a capturas de las tabletas (Correcciones_Motor.xlsx), aplicadas en memoria
+      // correcciones del Manager a capturas de las tabletas (Correcciones_Motor.xlsx), aplicadas en memoria
       try { await App.corr.load(); App.corr.applyTo(role); } catch (e) { console.warn(e); toast(`${App.corr.NAME}: ${e.message}`, 'warn', 6000); }
     }
     if (role === 'pulls') {
@@ -516,7 +516,7 @@
        let reload = false;
        if (multi && !Fs.length) { if (corrOk) reload = true; else if (!S.L[role].txt) Fs = [S.L[role]]; }
        for (const F of Fs) {
-        if (F.txt) { // capturas integradas por el Motor → Validacion_MOTOR_aaaa-mm.txt (solo se agregan líneas)
+        if (F.txt) { // capturas integradas por el Manager → Validacion_MOTOR_aaaa-mm.txt (solo se agregan líneas)
           const res = { role, name: F.name, ok: false, msg: '' };
           try {
             const w = await App.cap.writeNew(role);

@@ -7,7 +7,7 @@ Publicado en GitHub Pages: https://ch-industrial-solutions.github.io/QORVEX_SeqM
 ## Uso
 - Edge o Chrome en Windows → **Conectar carpeta** (carpeta compartida **Data Base**) → **Iniciar sesión**.
 - Sin clave fija (V 13.05). En una carpeta nueva, el primero en registrarse es el **Admin master** (Supervisor / Admin); su contraseña cifrada vive en Data Base\Seguridad y solo él la cambia. Los demás se registran (quedan pendientes) o los da de alta un Supervisor / Admin en **CONFIG**.
-- Roles: **Administrador** (todo) · **Capturista** (Motor y Mobile, sin CONFIG) · **Validador** (solo QORVEX MOBILE).
+- Roles: **Administrador** (todo) · **Capturista** (Manager y Mobile, sin CONFIG) · **Validador** (solo QORVEX MOBILE).
 - Editor / Consulta: una sola persona edita a la vez; el modo Editor se cierra tras 30 min sin movimiento.
 - CONFIG: turnos, días, festivos, metas, supervisores, usuarios (misma lista que Mobile), fondo del login y logos de empresa (salen en reportes impresos).
 

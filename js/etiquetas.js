@@ -1,7 +1,7 @@
 /*! QORVEX · © 2026 CH Industrial Solutions · Todos los derechos reservados. Software propietario: prohibida su copia, modificación o distribución sin autorización por escrito. Ver LEGAL.md y LICENSE.txt. */
 /* =====================================================================
    QORVEX LABELS — etiquetas 6 × 4 in (Validación · Secuencia · Línea)
-   Módulo compartido por QORVEX (Motor) y QORVEX MOBILE.
+   Módulo compartido por QORVEX Manager y QORVEX MOBILE.
    Todo vive en la carpeta Data Base / Etiquetas:
      Etiquetas_Consecutivos.txt  último ID por operación, componente y línea (se reescribe con candado)
      Etiquetas_<EQUIPO>_<AAAA-MM>.txt  registro (en MOBILE, V 14.5: uno por usuario; solo agrega líneas)
@@ -34,7 +34,7 @@
     const lines = Array.isArray(l.lines) ? l.lines.map((x) => ({ l: String(x.l || '').trim(), a: x.a !== false })).filter((x) => x.l) : d.lines;
     return { logo: l.logo !== false, comps, lines, mg: mgNorm(l.mg) };
   }
-  /* V 14.9: márgenes de impresión en mm (solo el Admin master los cambia en Motor → Configuración).
+  /* V 14.9: márgenes de impresión en mm (solo el Admin master los cambia en Manager → Configuración).
      et = etiqueta 6 × 4 (se reduce en proporción para caber) · hoja = hoja de secuencia carta vertical */
   const MG_MAX = 25, MG_DEF = { et: { t: 0, r: 0, b: 0, l: 0 }, hoja: { t: 5, r: 5, b: 5, l: 5 } };
   function mgNorm(m) {
@@ -580,7 +580,7 @@
     body.querySelector('#qxlCt').innerHTML = C.comps.map((c) => tr('Validación', c.n, '', c.p)).join('') + C.comps.map((c) => tr('Devolución', c.n, '', c.p)).join('') + [...seqKeys].sort().map((k) => { const [c, l] = k.split('|'); return tr('Secuencia', c, l, base(c)); }).join('');
   }
 
-  /** Etiqueta de prueba con los márgenes indicados (Configuración de Motor) */
+  /** Etiqueta de prueba con los márgenes indicados (Configuración de Manager) */
   const printTest = (mg, logo) => { const n = new Date(); return runPrint([{ op: "Validación", comp: "Arnés", linea: "", id: "VAAA0000", pos: 1, total: 1, fecha: today(n), hora: nowHM(n) }], logo !== false, mg, true); };
   G.QXLabels = { render, mgNorm, escalaEt, escalaHoja, MG_MAX, printTest, dups, norm, DEF, to3, fmt, reserve, reserveLinea, mark, fold, loadAll, regMax, counterOf, allocate, nextPrefix, fixPrefix, badTail, formatId, code128, barcodeSVG, labelHTML, parseId, ord, _T: T, _V: V, DIRN, CONS };
 })(typeof window !== 'undefined' ? window : globalThis);

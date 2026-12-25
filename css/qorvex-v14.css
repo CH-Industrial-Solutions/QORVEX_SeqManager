@@ -1,8 +1,8 @@
-/* QORVEX V 14 · hoja de estilos única (Motor). Generada: une estilos, qorvex, impresion, tema-claro, temas, v12, v1302 + V14 */
+/* QORVEX V 14 · hoja de estilos única (Manager). Generada: une estilos, qorvex, impresion, tema-claro, temas, v12, v1302 + V14 */
 /* ===== estilos.css ===== */
 /*! QORVEX · © 2026 CH Industrial Solutions · Ing. Carlos Alberto Hernández Hernández · Todos los derechos reservados. Software propietario: prohibida su copia, modificación o distribución sin autorización por escrito. Ver LEGAL.md y LICENSE.txt. */
 /* =====================================================================
-   estilos.css — Motor Planes (tonos petróleo / turquesa)
+   estilos.css — Manager Planes (tonos petróleo / turquesa)
    ===================================================================== */
 :root{
   --ink:#13293d;--muted:#5d7084;--line:#d6e2e8;--bg:#eef4f6;--panel:#fff;
@@ -1150,7 +1150,7 @@ html[data-theme="light"] .hx-pill .ico{color:#1E6FE0}
 /* ===== v14-tema.css ===== */
 /* =====================================================================
    QORVEX V 14 · Sistema de diseño (temas BLACK «Obsidian» y WHITE «Porcelain»)
-   Mismo archivo en QORVEX (Motor) y QORVEX MOBILE. Se carga al final: solo cambia el aspecto.
+   Mismo archivo en QORVEX Manager y QORVEX MOBILE. Se carga al final: solo cambia el aspecto.
    ===================================================================== */
 html,html[data-theme="dark"]{
   --v-app:#03070E;--v-side:#0B1426;--v-top:rgba(11,20,38,.97);--v-panel:#111D33;--v-elev:#1B2A47;--v-input:#091224;
@@ -1174,7 +1174,7 @@ html[data-theme="light"]{
 }
 html body{background:var(--v-app) !important;color:var(--v-tx);font-family:"Segoe UI","Inter",system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
 
-/* ---------- Inicio de sesión dividido 55 / 45 (Motor y Mobile) ---------- */
+/* ---------- Inicio de sesión dividido 55 / 45 (Manager y Mobile) ---------- */
 html .lg-page{display:grid !important;grid-template-columns:55% 45% !important;place-items:center end !important;padding:0 !important;
   background:linear-gradient(90deg,rgba(0,0,0,0) 46%,var(--v-panel) 55%) no-repeat,var(--v-panel) !important}
 html .lg-page::before{content:"";position:absolute;left:0;top:0;bottom:0;width:55%;background:url("../img/almacen-oscuro.jpg") 62% 50%/cover no-repeat;
@@ -1191,7 +1191,7 @@ html .lg-page .btn.primary,html .lg-page button[type=submit]{background:var(--v-
 html .lg-page .lg-sw button.on,html .lg-page .lg-knob{background:var(--v-btn) !important;color:var(--v-btn-ink) !important}
 
 /* ===== v14-motor.css ===== */
-/* ---------- V 14 · QORVEX (Motor) ---------- */
+/* ---------- V 14 · QORVEX Manager ---------- */
 /* Menú lateral: claro de verdad en tema White, indicador de 3 px en el módulo activo */
 html .side{background:var(--v-side) !important;border-right:1px solid var(--v-line) !important;box-shadow:none !important;color:var(--v-tx2) !important}
 html .side::before,html .side::after{display:none !important}

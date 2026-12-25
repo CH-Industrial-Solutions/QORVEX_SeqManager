@@ -117,7 +117,7 @@
       const L = S.L[role];
       if (p.e && p.e.rows.length) {
         // cada fila se cambia en SU archivo (principal o el de la tableta)
-        // Archivos de tableta (_TAB): NO se escriben desde el Motor; la corrección va a Correcciones_Motor.xlsx
+        // Archivos de tableta (_TAB): NO se escriben desde el Manager; la corrección va a Correcciones_Motor.xlsx
         const files = new Set(), viaCorr = new Set();
         pick(p.e, role).forEach((rw) => {
           const RL = rw._L || L;

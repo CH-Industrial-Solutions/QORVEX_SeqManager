@@ -1,5 +1,5 @@
 /* QORVEX · Aviso de nueva versión («Novedades»)
- * Mismo archivo en QORVEX Motor y QORVEX MOBILE.
+ * Mismo archivo en QORVEX Manager y QORVEX MOBILE.
  * Se muestra una vez por usuario y por equipo, después de iniciar sesión,
  * cuando no hay otra ventana (modal) abierta.
  * Para una versión nueva: cambia VERSION y las listas de NOV. */
